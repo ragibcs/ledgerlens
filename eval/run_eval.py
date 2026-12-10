@@ -34,6 +34,7 @@ import pymupdf as fitz
 from PIL import Image, ImageDraw, ImageFilter
 
 from app.config import Settings
+from app.services.embeddings import _local_hash_embed
 from app.services.llm_providers import extract_with_router
 from app.services.magic import UnsupportedFileTypeError
 from app.services.parsers import DocumentParseError, parse_document_bytes
@@ -524,8 +525,73 @@ async def run_evaluation(provider_override: str = "auto") -> None:
         rec_v = 100.0 * st["tp"] / (st["tp"] + st["fn"]) if (st["tp"] + st["fn"]) else 0.0
         lines.append(f"| `{f}` | {acc:.1f}% ({st['tp']}/{st['total']}) | {prec:.1f}% | {rec_v:.1f}% |")
 
+    # LL-Q03: Retrieval benchmark (nDCG@10 & Recall@10 across 15 labeled queries for keyword, semantic, hybrid RRF)
+    corpus: list[tuple[str, str, list[float]]] = []
+    for rec in records:
+        if rec["category"] != "clean_pdf" or not rec.get("truth"):
+            continue
+        p = parse_document_bytes((dataset_dir / rec["filename"]).read_bytes(), filename=rec["filename"])
+        txt = "\n".join(pg.text for pg in p.pages)
+        corpus.append((rec["filename"], txt, _local_hash_embed(txt, 384)))
+
+    def _cosine(a: list[float], b: list[float]) -> float:
+        return sum(x * y for x, y in zip(a, b, strict=False))
+
+    def _eval_retrieval() -> dict[str, tuple[float, float]]:
+        queries = [
+            (rec["truth"]["invoice_number"], rec["filename"])
+            for rec in records
+            if rec["category"] == "clean_pdf" and rec.get("truth")
+        ][:15]
+        metrics: dict[str, list[tuple[float, float]]] = {"keyword": [], "semantic": [], "hybrid": []}
+        for q_text, target_fn in queries:
+            ql = q_text.lower()
+            kw_ranked = sorted(
+                corpus,
+                key=lambda item: (1.0 if ql in item[1].lower() else 0.0, item[1].lower().count(ql)),
+                reverse=True,
+            )[:10]
+            q_vec = _local_hash_embed(q_text, 384)
+            sem_ranked = sorted(corpus, key=lambda item: _cosine(q_vec, item[2]), reverse=True)[:10]
+
+            rrf_scores: dict[str, float] = {}
+            for r, (fn, _, _) in enumerate(kw_ranked, start=1):
+                rrf_scores[fn] = rrf_scores.get(fn, 0.0) + 1.0 / (60 + r)
+            for r, (fn, _, _) in enumerate(sem_ranked, start=1):
+                rrf_scores[fn] = rrf_scores.get(fn, 0.0) + 1.0 / (60 + r)
+            hyb_ranked = sorted(rrf_scores.keys(), key=lambda fn: rrf_scores[fn], reverse=True)[:10]
+
+            for mode_name, ranked_fns in (
+                ("keyword", [x[0] for x in kw_ranked]),
+                ("semantic", [x[0] for x in sem_ranked]),
+                ("hybrid", hyb_ranked),
+            ):
+                if target_fn in ranked_fns:
+                    rank = ranked_fns.index(target_fn) + 1
+                    ndcg = 1.0 / math.log2(rank + 1)
+                    metrics[mode_name].append((ndcg, 1.0))
+                else:
+                    metrics[mode_name].append((0.0, 0.0))
+        return {
+            m: (
+                round(statistics.mean(v[0] for v in vals), 4),
+                round(statistics.mean(v[1] for v in vals), 4),
+            )
+            for m, vals in metrics.items()
+        }
+
+    ret_metrics = _eval_retrieval()
+
     lines.extend(
         [
+            "",
+            "## Retrieval Evaluation — 15 Labeled Queries (LL-Q03)",
+            "",
+            "| Mode | nDCG@10 | Recall@10 |",
+            "|---|---|---|",
+            f"| `keyword` | {ret_metrics['keyword'][0]:.4f} | {ret_metrics['keyword'][1]:.4f} |",
+            f"| `semantic` (`local_hash`) | {ret_metrics['semantic'][0]:.4f} | {ret_metrics['semantic'][1]:.4f} |",
+            f"| `hybrid` (RRF) | {ret_metrics['hybrid'][0]:.4f} | {ret_metrics['hybrid'][1]:.4f} |",
             "",
             "## Honest Weak Spots & Known Limitations",
             "",

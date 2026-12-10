@@ -2,8 +2,8 @@
 
 - **Dataset size**: 80 labeled documents (35 multi-layout digital PDFs across 3 templates, 15 scanned/rotated/blurred PNG/JPG/TIFF images, 10 error-injected invoices, 10 CSV/XLSX spreadsheets, 5 non-invoices, 5 corrupted/malformed failure cases)
 - **Extraction provider(s) measured**: heuristic
-- **Average processing time / doc**: `71.28 ms`
-- **p95 processing time / doc**: `398.69 ms`
+- **Average processing time / doc**: `96.11 ms`
+- **p95 processing time / doc**: `534.39 ms`
 - **Pipeline completion rate (valid docs)**: `75/75 (100.0%)`
 - **Malformed / corrupted failure catch rate**: `5/5 (100.0%)`
 - **Validation catch rate on injected errors**: `10/10 (100.0%)`
@@ -37,6 +37,14 @@
 | `tax` | 0.0% (0/15) | 0.0% | 0.0% |
 | `total` | 0.0% (0/15) | 0.0% | 0.0% |
 | `currency` | 0.0% (0/15) | 0.0% | 0.0% |
+
+## Retrieval Evaluation — 15 Labeled Queries (LL-Q03)
+
+| Mode | nDCG@10 | Recall@10 |
+|---|---|---|
+| `keyword` | 1.0000 | 1.0000 |
+| `semantic` (`local_hash`) | 0.5457 | 0.8667 |
+| `hybrid` (RRF) | 0.8462 | 1.0000 |
 
 ## Honest Weak Spots & Known Limitations
 
