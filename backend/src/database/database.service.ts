@@ -82,8 +82,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     if (existing.rowCount === 0) {
       const hash = await bcrypt.hash(password, 10);
       await this.pool.query(
-        `INSERT INTO users (email, password_hash, full_name, role)
-         VALUES ($1, $2, $3, 'admin')
+        `INSERT INTO users (email, password_hash, full_name, role, must_change_password)
+         VALUES ($1, $2, $3, 'admin', TRUE)
          ON CONFLICT (email) DO NOTHING`,
         [email, hash, 'Ledgerlight Admin'],
       );

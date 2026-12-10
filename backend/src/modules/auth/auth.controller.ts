@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Post, Req, UseGuards } from 
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { ChangePasswordDto, LoginDto, RegisterDto } from './auth.dto';
 import { JwtAuthGuard, Roles, RolesGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 
@@ -38,6 +38,13 @@ export class AuthController {
   @Roles('admin')
   invite(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
+  }
+
+  @Post('change-password')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  changePassword(@Req() req: { user: { id: string } }, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(req.user.id, dto);
   }
 
   @Get('me')
