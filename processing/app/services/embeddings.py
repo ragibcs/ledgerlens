@@ -40,7 +40,11 @@ def _local_hash_embed(text: str, dim: int = 384) -> list[float]:
     return vec
 
 
-async def embed_texts(texts: list[str], settings: Settings | None = None) -> tuple[str, int, list[list[float]]]:
+async def embed_texts(
+    texts: list[str],
+    settings: Settings | None = None,
+    input_type: str = "passage",
+) -> tuple[str, int, list[list[float]]]:
     cfg = settings or get_settings()
     provider = cfg.embedding_provider.strip().lower()
 
@@ -93,7 +97,8 @@ async def embed_texts(texts: list[str], settings: Settings | None = None) -> tup
             if model_name not in _ST_MODEL_CACHE:
                 _ST_MODEL_CACHE[model_name] = SentenceTransformer(model_name)
             st_model = _ST_MODEL_CACHE[model_name]
-            prefixed = [f"passage: {t}" for t in texts]
+            prefix = "query: " if input_type == "query" else "passage: "
+            prefixed = [f"{prefix}{t}" for t in texts]
             encoded = st_model.encode(prefixed, normalize_embeddings=True)  # type: ignore[attr-defined]
             vecs = [[round(float(x), 6) for x in row] for row in encoded]
             return "sentence_transformers", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs

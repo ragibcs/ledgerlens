@@ -11,7 +11,7 @@ import {
   Search,
   Upload,
 } from 'lucide-react';
-import { clearAuth, getStoredUser, getToken, UserProfile } from '@/lib/api';
+import { apiFetch, clearAuth, getStoredUser, UserProfile } from '@/lib/api';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview', mobileLabel: 'Home', icon: LayoutGrid },
@@ -47,15 +47,22 @@ export function AppShell({
   const [user, setUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
-    const tok = getToken();
-    if (!tok) {
-      router.replace('/login');
-      return;
+    const cached = getStoredUser();
+    if (cached) {
+      setUser(cached);
+    } else {
+      apiFetch<{ user: UserProfile }>('/auth/me')
+        .then((res) => setUser(res.user))
+        .catch(() => router.replace('/login'));
     }
-    setUser(getStoredUser());
   }, [router]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore network failure on logout
+    }
     clearAuth();
     router.replace('/login');
   };

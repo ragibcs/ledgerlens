@@ -22,11 +22,11 @@ export default function LoginPage() {
     try {
       const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
       const body = mode === 'login' ? { email, password } : { email, password, fullName };
-      const res = await apiFetch<{ accessToken: string; user: UserProfile & { mustChangePassword?: boolean } }>(endpoint, {
+      const res = await apiFetch<{ user: UserProfile & { mustChangePassword?: boolean } }>(endpoint, {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      setAuth(res.accessToken, res.user);
+      setAuth(undefined, res.user);
       if (res.user.mustChangePassword) {
         setMustChange(true);
         return;

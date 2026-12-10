@@ -54,7 +54,7 @@ export default function UploadPage() {
     if (active.length === 0) return;
 
     const sources = active.map((item) => {
-      const es = new EventSource(getEventsUrl(item.documentId));
+      const es = new EventSource(getEventsUrl(item.documentId), { withCredentials: true });
       es.onmessage = (ev) => {
         try {
           const data = JSON.parse(ev.data) as { stage: string; status: string; progress: number; message: string };
