@@ -34,91 +34,136 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-paper px-4 py-8">
-      <div className="w-full max-w-[440px] ll-card p-8 md:p-10 shadow-sm">
-        <div className="flex items-center gap-3 mb-6">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-paper">
+      {/* Left Desktop Ledger Showcase (login-d.dc.html) */}
+      <section className="hidden lg:flex flex-1 min-w-0 bg-ledger text-card p-14 flex-col relative overflow-hidden">
+        <div className="flex items-center gap-2.5">
           <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="9" fill="#F6C945" />
             <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
             <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
           </svg>
-          <div>
-            <div className="font-display font-semibold text-2xl leading-none">Ledgerlight</div>
-            <div className="text-xs text-mute mt-1">A ledger, lit from the side.</div>
-          </div>
+          <span className="font-display font-semibold text-[26px]">Ledgerlight</span>
         </div>
 
-        <h1 className="font-display font-semibold text-[28px] leading-tight mb-2">
-          {mode === 'login' ? 'Sign in to your ledger' : 'Create reviewer account'}
+        <h1 className="font-display font-normal text-[52px] leading-[1.08] max-w-[560px] mt-16">
+          Every number on an invoice, <span className="text-highlighter font-semibold">traced back</span> to the page it came from.
         </h1>
-        <p className="text-sm text-ink2 mb-6">
-          Multi-LLM invoice extraction, exact decimal validation, and source-grounded review.
+        <p className="text-[17px] leading-relaxed text-[#CFC8B5] max-w-[500px] mt-6">
+          Read invoices from scans, PDFs and spreadsheets. Check the math. Fix what is wrong, with every change on the record.
         </p>
 
-        {error && (
-          <div className="mb-4 rounded-btn bg-er-bg text-er px-4 py-3 text-sm font-medium">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'register' && (
-            <div>
-              <label className="ll-lbl block mb-1.5">Full name</label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Amina Rahman"
-                className="w-full h-11 px-3.5 rounded-btn border border-line bg-white text-sm focus:outline-none focus:border-ink"
-              />
+        <div className="mt-auto relative pt-12">
+          <div className="w-[420px] -rotate-2 bg-white text-[#2A2F2C] rounded-md p-6 shadow-2xl text-xs">
+            <div className="flex justify-between items-center">
+              <b className="tracking-wider">ATLAS FREIGHT LTD</b>
+              <span className="font-mono">INV-2291</span>
             </div>
+            <div className="h-px bg-gray-200 my-3" />
+            <div className="flex justify-between py-1"><span>Subtotal</span><span className="font-mono">4,490.00</span></div>
+            <div className="flex justify-between py-1"><span>VAT 5%</span><span className="font-mono">224.50</span></div>
+            <div className="flex justify-between py-1 font-bold text-sm">
+              <span>Total</span>
+              <span className="font-mono"><span className="ll-hl">4,714.50</span></span>
+            </div>
+          </div>
+
+          <div className="absolute right-8 bottom-16 w-[200px] rotate-3 bg-highlighter text-ledger rounded-btn p-4 text-xs leading-snug shadow-xl">
+            <b className="font-semibold">Total checked.</b>
+            <br />
+            Subtotal plus tax matches to the cent.
+          </div>
+        </div>
+      </section>
+
+      {/* Right Sign-in Panel */}
+      <section className="w-full lg:w-[540px] flex-none flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-[400px] space-y-6">
+          <div className="lg:hidden flex items-center gap-2.5">
+            <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="9" fill="#F6C945" />
+              <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
+              <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
+            </svg>
+            <span className="font-display font-semibold text-2xl">Ledgerlight</span>
+          </div>
+
+          <div>
+            <div className="ll-lbl">{mode === 'login' ? 'Welcome back' : 'New reviewer'}</div>
+            <h2 className="font-display font-semibold text-3xl mt-1.5">
+              {mode === 'login' ? 'Sign in' : 'Create account'}
+            </h2>
+          </div>
+
+          {error && (
+            <div className="rounded-btn bg-er-bg text-er px-4 py-3 text-sm font-medium">{error}</div>
           )}
 
-          <div>
-            <label className="ll-lbl block mb-1.5">Email</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-btn border border-line bg-white text-sm font-mono focus:outline-none focus:border-ink"
-            />
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Full name</label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="A. Karim"
+                  className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="em" className="block text-xs font-medium mb-1.5">Work email</label>
+              <input
+                id="em"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm font-mono focus:outline-none focus:border-ink"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pw" className="block text-xs font-medium mb-1.5">Password</label>
+              <input
+                id="pw"
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="ll-btn ll-btn-primary w-full h-12 text-[15px] disabled:opacity-50"
+            >
+              {loading ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
+
+          <p className="text-xs text-mute leading-relaxed">
+            Access is by invitation in production. Sessions expire automatically. Ask your admin if you need a role change.
+          </p>
+
+          <div className="pt-4 border-t border-line flex items-center justify-between text-xs text-ink2">
+            <span>{mode === 'login' ? 'Local dev? Create a reviewer account' : 'Already have an account?'}</span>
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+              className="font-semibold text-ink underline underline-offset-4"
+            >
+              {mode === 'login' ? 'Register' : 'Sign in'}
+            </button>
           </div>
-
-          <div>
-            <label className="ll-lbl block mb-1.5">Password</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-btn border border-line bg-white text-sm focus:outline-none focus:border-ink"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="ll-btn ll-btn-primary w-full mt-2 disabled:opacity-50"
-          >
-            {loading ? 'Authenticating…' : mode === 'login' ? 'Sign in' : 'Create account'}
-          </button>
-        </form>
-
-        <div className="mt-6 pt-5 border-t border-line flex items-center justify-between text-xs text-ink2">
-          <span>{mode === 'login' ? 'Need an account?' : 'Already have an account?'}</span>
-          <button
-            type="button"
-            onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-            className="font-semibold text-ink underline underline-offset-4"
-          >
-            {mode === 'login' ? 'Register' : 'Sign in'}
-          </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

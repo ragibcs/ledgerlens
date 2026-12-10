@@ -1,17 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, RefreshCw, Save } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Eye, FileText, RefreshCw, Save, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
-import { apiFetch, DocumentItem, ExtractionDetail } from '@/lib/api';
+import { apiFetch, DocumentItem, ExtractionDetail, getEventsUrl, getFileUrl } from '@/lib/api';
 
 interface DocumentDetailResponse {
   document: DocumentItem & { sha256: string; last_job_id: string | null };
   pages: Array<{ page_no: number; text: string; ocr_used: boolean; ocr_confidence: number | null; sheet_name: string | null }>;
   history: Array<{ id: string; stage: string; status: string; duration_ms: number | null; error: string | null; created_at: string }>;
+  segments?: Array<{ id: string; segment_index: number; invoice_no: string | null; supplier: string | null; total: string | null }>;
 }
 
 const PIN_FIELDS: Array<{ key: keyof ExtractionDetail['fields']; pin: number; label: string; mono?: boolean }> = [
@@ -25,17 +27,73 @@ const PIN_FIELDS: Array<{ key: keyof ExtractionDetail['fields']; pin: number; la
   { key: 'currency', pin: 8, label: 'Currency', mono: true },
 ];
 
+/**
+ * Safe, pure React Source Pin highlighter (zero dangerouslySetInnerHTML, zero tag collisions).
+ */
+function renderPinnedText(
+  text: string,
+  snippets: Array<{ pin: number; snippet: string; isError: boolean }>,
+): React.ReactNode[] {
+  if (!snippets.length || !text) return [text];
+
+  const lower = text.toLowerCase();
+  const spans: Array<{ start: number; end: number; pin: number; isError: boolean }> = [];
+
+  for (const s of snippets) {
+    const needle = s.snippet.trim().toLowerCase();
+    if (needle.length < 2) continue;
+    const idx = lower.indexOf(needle);
+    if (idx === -1) continue;
+    const end = idx + needle.length;
+    const overlaps = spans.some((sp) => idx < sp.end && end > sp.start);
+    if (!overlaps) {
+      spans.push({ start: idx, end, pin: s.pin, isError: s.isError });
+    }
+  }
+
+  if (spans.length === 0) return [text];
+  spans.sort((a, b) => a.start - b.start);
+
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const sp of spans) {
+    if (sp.start > cursor) {
+      nodes.push(text.slice(cursor, sp.start));
+    }
+    nodes.push(
+      <span key={`${sp.start}-${sp.pin}`} className="inline">
+        <span className={`ll-pin mr-1 ${sp.isError ? 'll-pin-error' : ''}`}>{sp.pin}</span>
+        <mark className={sp.isError ? 'll-hl-error' : 'll-hl'}>{text.slice(sp.start, sp.end)}</mark>
+      </span>,
+    );
+    cursor = sp.end;
+  }
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes;
+}
+
 export default function DocumentReviewPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const docId = params.id;
 
   const [detail, setDetail] = useState<DocumentDetailResponse | null>(null);
   const [extraction, setExtraction] = useState<ExtractionDetail | null>(null);
+  const [segmentIdx, setSegmentIdx] = useState(0);
   const [formState, setFormState] = useState<Record<string, string>>({});
+  const [lineItemsForm, setLineItemsForm] = useState<
+    Array<{ description: string; quantity: string; unit_price: string; amount: string }>
+  >([]);
   const [showPins, setShowPins] = useState(true);
+  const [viewerMode, setViewerMode] = useState<'pins' | 'original'>('pins');
+  const [rightTab, setRightTab] = useState<'fields' | 'lines' | 'issues' | 'history'>('fields');
   const [mobileTab, setMobileTab] = useState<'document' | 'fields' | 'issues'>('fields');
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
+  const [liveStage, setLiveStage] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'ok' | 'er'; text: string } | null>(null);
 
   const loadData = useCallback(async () => {
@@ -43,24 +101,60 @@ export default function DocumentReviewPage() {
       const docData = await apiFetch<DocumentDetailResponse>(`/documents/${docId}`);
       setDetail(docData);
       try {
-        const extData = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction`);
+        const extData = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction?segment=${segmentIdx}`);
         setExtraction(extData);
         const initial: Record<string, string> = {};
         for (const f of PIN_FIELDS) {
           initial[f.key] = extData.fields[f.key]?.value ?? '';
         }
         setFormState(initial);
+        setLineItemsForm(
+          extData.lineItems.map((li) => ({
+            description: li.description ?? '',
+            quantity: li.quantity ?? '',
+            unit_price: li.unit_price ?? '',
+            amount: li.amount ?? '',
+          })),
+        );
       } catch {
         setExtraction(null);
       }
     } catch (err) {
       setBanner({ type: 'er', text: (err as Error).message });
+    } finally {
+      setLoading(false);
     }
-  }, [docId]);
+  }, [docId, segmentIdx]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Live SSE progress subscription with automatic reload on completion
+  useEffect(() => {
+    const status = detail?.document.status;
+    if (status !== 'queued' && status !== 'processing') return;
+
+    const es = new EventSource(getEventsUrl(docId));
+    es.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(ev.data) as { stage: string; status: string; message: string; progress: number };
+        setLiveStage(`${data.stage}: ${data.message} (${data.progress}%)`);
+        if (data.stage === 'done' || data.status === 'failed') {
+          es.close();
+          setLiveStage(null);
+          loadData();
+        }
+      } catch {
+        // ignore parse error
+      }
+    };
+    const poll = setInterval(loadData, 4000);
+    return () => {
+      es.close();
+      clearInterval(poll);
+    };
+  }, [docId, detail?.document.status, loadData]);
 
   const errorFields = useMemo(() => {
     const set = new Set<string>();
@@ -70,50 +164,33 @@ export default function DocumentReviewPage() {
     return set;
   }, [extraction]);
 
-  // Render source text with Signature Source Pins highlighted in #F6C945 (or red striped on error)
-  const highlightedPages = useMemo(() => {
-    if (!detail) return [];
-    const snippets: Array<{ pin: number; snippet: string; isError: boolean }> = [];
-    if (showPins && extraction) {
-      for (const f of PIN_FIELDS) {
-        const field = extraction.fields[f.key];
-        const snip = field?.source || field?.value;
-        if (snip && snip.trim().length >= 2) {
-          snippets.push({ pin: f.pin, snippet: snip.trim(), isError: errorFields.has(f.key) });
-        }
+  const pinSnippets = useMemo(() => {
+    if (!showPins || !extraction) return [];
+    const list: Array<{ pin: number; snippet: string; isError: boolean }> = [];
+    for (const f of PIN_FIELDS) {
+      const field = extraction.fields[f.key];
+      const snip = field?.source || field?.value;
+      if (snip && snip.trim().length >= 2) {
+        list.push({ pin: f.pin, snippet: snip.trim(), isError: errorFields.has(f.key) });
       }
     }
+    return list;
+  }, [showPins, extraction, errorFields]);
 
-    return detail.pages.map((page) => {
-      let html = page.text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-
-      for (const { pin, snippet, isError } of snippets) {
-        const escaped = snippet
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const re = new RegExp(`(${escaped})`, 'i');
-        const pinCls = isError ? 'll-pin ll-pin-error mr-1' : 'll-pin mr-1';
-        const hlCls = isError ? 'll-hl-error' : 'll-hl';
-        html = html.replace(re, `<span class="${pinCls}">${pin}</span><mark class="${hlCls}">$1</mark>`);
-      }
-      return { ...page, html };
-    });
-  }, [detail, extraction, showPins, errorFields]);
-
-  const handleSave = async () => {
+  const saveFields = async (overrides?: Record<string, string | null>, reason?: string) => {
     setSaving(true);
     setBanner(null);
     try {
-      const payload: Record<string, string | null> = {};
+      const payload: Record<string, unknown> = {};
       for (const f of PIN_FIELDS) {
-        payload[f.key] = formState[f.key]?.trim() || null;
+        payload[f.key] = overrides && f.key in overrides ? overrides[f.key] : formState[f.key]?.trim() || null;
       }
-      const updated = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction`, {
+      if (lineItemsForm.length > 0) {
+        payload.line_items = lineItemsForm;
+      }
+      if (reason) payload.reason = reason;
+
+      const updated = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction?segment=${segmentIdx}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
@@ -127,11 +204,29 @@ export default function DocumentReviewPage() {
     }
   };
 
-  const handleApprove = async () => {
+  const handleApproveAndNext = async () => {
     setBanner(null);
     try {
-      await apiFetch(`/documents/${docId}/approve`, { method: 'POST' });
-      setBanner({ type: 'ok', text: 'Document approved.' });
+      const res = await apiFetch<{ nextReviewId?: string | null }>(`/documents/${docId}/approve`, { method: 'POST' });
+      if (res.nextReviewId) {
+        router.push(`/documents/${res.nextReviewId}`);
+      } else {
+        setBanner({ type: 'ok', text: 'Document approved. All review items complete.' });
+        loadData();
+      }
+    } catch (err) {
+      setBanner({ type: 'er', text: (err as Error).message });
+    }
+  };
+
+  const handleReject = async () => {
+    setBanner(null);
+    try {
+      await apiFetch(`/documents/${docId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Rejected during reviewer inspection' }),
+      });
+      setBanner({ type: 'er', text: 'Document marked as rejected.' });
       loadData();
     } catch (err) {
       setBanner({ type: 'er', text: (err as Error).message });
@@ -156,12 +251,13 @@ export default function DocumentReviewPage() {
   };
 
   const doc = detail?.document;
+  const fileUrl = getFileUrl(docId);
 
   return (
-    <AppShell>
+    <AppShell collapsed>
       <div className="flex flex-col min-h-screen">
-        {/* Top Review Header */}
-        <header className="bg-card border-b border-line px-4 md:px-6 py-4 flex flex-wrap items-center gap-3">
+        {/* Top Review Header (review-d.dc.html) */}
+        <header className="bg-card border-b border-line px-4 md:px-6 py-3.5 flex flex-wrap items-center gap-3">
           <Link href="/documents" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink2 hover:text-ink">
             <ArrowLeft className="w-4 h-4" />
             Documents
@@ -174,8 +270,8 @@ export default function DocumentReviewPage() {
             {doc && (
               <div className="font-mono text-xs text-mute truncate">
                 {doc.source_type} · {doc.page_count} page(s) · {(doc.size / 1024).toFixed(1)} KB
-                {doc.processing_ms ? ` · ${(doc.processing_ms / 1000).toFixed(2)}s` : ''}
-                {doc.ocr_used ? ' · OCR used' : ' · digital text layer'}
+                {doc.processing_ms ? ` · read in ${(doc.processing_ms / 1000).toFixed(1)}s` : ''}
+                {doc.ocr_used ? ' · OCR used' : ' · text layer found, no OCR needed'}
               </div>
             )}
           </div>
@@ -185,16 +281,30 @@ export default function DocumentReviewPage() {
               <RefreshCw className={`w-3.5 h-3.5 ${reprocessing ? 'animate-spin' : ''}`} />
               Reprocess
             </button>
-            <button type="button" onClick={handleApprove} className="ll-btn ll-btn-primary h-10 text-xs">
+            <button
+              type="button"
+              onClick={handleReject}
+              className="ll-btn h-10 text-xs border-er text-er hover:bg-er-bg"
+            >
+              <X className="w-3.5 h-3.5" />
+              Reject
+            </button>
+            <button type="button" onClick={handleApproveAndNext} className="ll-btn ll-btn-primary h-10 text-xs">
               <Check className="w-3.5 h-3.5" />
-              Approve
+              Approve and next
             </button>
           </div>
         </header>
 
+        {liveStage && (
+          <div className="mx-4 md:mx-6 mt-3 px-4 py-2.5 rounded-btn bg-info-bg text-info text-xs font-mono">
+            Live pipeline · {liveStage}
+          </div>
+        )}
+
         {banner && (
           <div
-            className={`mx-4 md:mx-6 mt-4 px-4 py-3 rounded-btn text-sm font-medium ${
+            className={`mx-4 md:mx-6 mt-3 px-4 py-3 rounded-btn text-sm font-medium ${
               banner.type === 'ok' ? 'bg-ok-bg text-ok' : 'bg-er-bg text-er'
             }`}
           >
@@ -202,219 +312,370 @@ export default function DocumentReviewPage() {
           </div>
         )}
 
-        {doc?.status === 'failed' && doc.error_message && (
-          <div className="mx-4 md:mx-6 mt-4 ll-card p-4 bg-er-bg border-er/30 text-er text-sm flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-semibold">Document failed processing</div>
-              <div className="font-mono text-xs mt-1">{doc.error_message}</div>
-            </div>
+        {/* Multi-segment switcher when PDF/Excel split into multiple invoices */}
+        {detail?.segments && detail.segments.length > 1 && (
+          <div className="mx-4 md:mx-6 mt-3 flex items-center gap-2 overflow-x-auto">
+            <span className="ll-lbl">Invoices in file ({detail.segments.length}):</span>
+            {detail.segments.map((seg) => (
+              <button
+                key={seg.id}
+                type="button"
+                onClick={() => setSegmentIdx(seg.segment_index)}
+                className={`h-8 px-3 rounded-full text-xs font-mono border ${
+                  segmentIdx === seg.segment_index ? 'bg-ink text-card border-ink' : 'bg-card border-line text-ink2'
+                }`}
+              >
+                #{seg.segment_index + 1} {seg.invoice_no || seg.supplier || 'Invoice'}
+              </button>
+            ))}
           </div>
         )}
 
         {/* Mobile 390px Tab Switcher */}
-        <div className="lg:hidden flex border-b border-line bg-card px-4 mt-3">
-          {(['document', 'fields', 'issues'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setMobileTab(tab)}
-              className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wider border-b-2 ${
-                mobileTab === tab ? 'border-ink text-ink' : 'border-transparent text-mute'
-              }`}
-            >
-              {tab}
-              {tab === 'issues' && extraction ? ` (${extraction.validationIssues.length})` : ''}
-            </button>
-          ))}
+        <div className="lg:hidden px-4 pt-3">
+          <div className="flex h-12 rounded-[14px] bg-chip p-1 gap-1" role="tablist">
+            {(['document', 'fields', 'issues'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setMobileTab(tab)}
+                className={`flex-1 rounded-[10px] text-sm font-medium capitalize ${
+                  mobileTab === tab ? 'bg-ink text-card' : 'text-ink2'
+                }`}
+              >
+                {tab}
+                {tab === 'issues' && extraction ? ` (${extraction.validationIssues.length})` : ''}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Desktop Split View / Mobile Tabbed View */}
-        <div className="flex-1 p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Pane: Source Document + Signature Source Pins */}
-          <section
-            className={`ll-card overflow-hidden lg:col-span-6 ${
-              mobileTab !== 'document' ? 'hidden lg:block' : 'block'
-            }`}
-          >
-            <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 text-xs">
-              <span className="font-mono text-ink2">
-                {detail?.pages.length || 0} page(s)
-              </span>
-              <label className="inline-flex items-center gap-2 cursor-pointer font-medium select-none">
-                <input
-                  type="checkbox"
-                  checked={showPins}
-                  onChange={(e) => setShowPins(e.target.checked)}
-                  className="accent-ink w-4 h-4"
-                />
-                Show where each value came from
-              </label>
-            </div>
-            <div className="bg-[#E9E1D0] p-4 md:p-6 max-h-[75vh] overflow-y-auto space-y-4">
-              {highlightedPages.length === 0 ? (
-                <div className="bg-white rounded-lg p-8 text-sm text-mute text-center shadow">
-                  No parsed text pages available yet.
+        {loading ? (
+          <div className="p-6"><SkeletonRows rows={6} /></div>
+        ) : (
+          <div className="flex-1 p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Pane: Document Viewer (Source Pins Text OR Original PDF/Image) */}
+            <section
+              className={`ll-card overflow-hidden lg:col-span-6 ${
+                mobileTab !== 'document' ? 'hidden lg:block' : 'block'
+              }`}
+            >
+              <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1 bg-chip rounded-lg p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewerMode('pins')}
+                    className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 ${
+                      viewerMode === 'pins' ? 'bg-ink text-card' : 'text-ink2'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Source pins
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewerMode('original')}
+                    className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 ${
+                      viewerMode === 'original' ? 'bg-ink text-card' : 'text-ink2'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Original file
+                  </button>
                 </div>
-              ) : (
-                highlightedPages.map((pg) => (
-                  <div key={pg.page_no} className="bg-white rounded-lg shadow-md p-5 md:p-6">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-mute border-b border-line pb-2 mb-3">
-                      <span>Page {pg.page_no}{pg.sheet_name ? ` · ${pg.sheet_name}` : ''}</span>
-                      <span>{pg.ocr_used ? `OCR (${Math.round((pg.ocr_confidence || 0) * 100)}%)` : 'Digital text'}</span>
-                    </div>
-                    <pre
-                      className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#2A2F2C]"
-                      dangerouslySetInnerHTML={{ __html: pg.html }}
-                    />
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
 
-          {/* Right Pane: Extracted Fields + Validation Issues + Audit Trail */}
-          <section className="lg:col-span-6 space-y-5">
-            {/* Extracted Fields Card */}
-            <div className={`ll-card p-5 space-y-4 ${mobileTab !== 'fields' ? 'hidden lg:block' : 'block'}`}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="ll-lbl">
-                    Extracted fields {extraction?.llmProvider ? `· ${extraction.llmProvider}` : ''}
-                  </div>
-                  <h2 className="font-display font-semibold text-xl mt-0.5">Review & inline edit</h2>
-                </div>
-                {extraction && <ConfidenceMeter value={extraction.overallConfidence} />}
+                {viewerMode === 'pins' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPins((v) => !v)}
+                    className="inline-flex items-center gap-2 font-medium select-none"
+                  >
+                    <span
+                      className={`w-9 h-5 rounded-full relative transition-colors ${
+                        showPins ? 'bg-ink' : 'bg-line'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full absolute top-0.5 transition-all ${
+                          showPins ? 'right-0.5 bg-highlighter' : 'left-0.5 bg-card'
+                        }`}
+                      />
+                    </span>
+                    Show where each value came from
+                  </button>
+                )}
               </div>
 
-              {!extraction ? (
-                <div className="text-sm text-mute py-6">
-                  Extraction not available yet. Processing may still be running or failed.
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {PIN_FIELDS.map((f) => {
-                      const fieldData = extraction.fields[f.key];
-                      const hasErr = errorFields.has(f.key);
-                      return (
-                        <div key={f.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                              <span className={`ll-pin ${hasErr ? 'll-pin-error' : ''}`}>{f.pin}</span>
-                              {f.label}
-                            </span>
-                            <span className="font-mono text-[11px] text-mute">
-                              {Math.round((fieldData?.confidence ?? 0) * 100)}%
-                            </span>
-                          </div>
-                          <input
-                            type="text"
-                            value={formState[f.key] ?? ''}
-                            onChange={(e) => setFormState((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                            placeholder="null"
-                            className={`w-full h-10 px-3 rounded-btn border text-sm bg-white ${
-                              f.mono ? 'font-mono' : ''
-                            } ${hasErr ? 'border-er bg-er-bg/20' : 'border-line'}`}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-between">
-                    <span className="text-xs text-mute">
-                      Edits are audited with old/new values and re-validated automatically.
-                    </span>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleSave}
-                      className="ll-btn ll-btn-primary h-10 text-xs"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      {saving ? 'Saving…' : 'Save corrections'}
-                    </button>
-                  </div>
-
-                  {/* Line Items */}
-                  {extraction.lineItems.length > 0 && (
-                    <div className="pt-4 border-t border-line">
-                      <div className="ll-lbl mb-2">Line items ({extraction.lineItems.length})</div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-left text-mute border-b border-line">
-                              <th className="py-2 pr-2">Description</th>
-                              <th className="py-2 text-right">Qty</th>
-                              <th className="py-2 text-right">Unit</th>
-                              <th className="py-2 text-right">Amount</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-line/60">
-                            {extraction.lineItems.map((li) => (
-                              <tr key={li.id}>
-                                <td className="py-2 pr-2">{li.description || '—'}</td>
-                                <td className="py-2 text-right font-mono">{li.quantity ?? '—'}</td>
-                                <td className="py-2 text-right font-mono">{li.unit_price ?? '—'}</td>
-                                <td className="py-2 text-right font-mono font-medium">{li.amount ?? '—'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+              {viewerMode === 'original' && doc ? (
+                <div className="bg-[#E9E1D0] h-[72vh] flex items-center justify-center p-3">
+                  {doc.mime === 'application/pdf' ? (
+                    <iframe src={fileUrl} title={doc.filename} className="w-full h-full rounded-lg bg-white shadow" />
+                  ) : doc.mime.startsWith('image/') ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={fileUrl} alt={doc.filename} className="max-h-full max-w-full object-contain rounded shadow" />
+                  ) : (
+                    <div className="bg-white rounded-lg p-6 text-center space-y-3">
+                      <div className="text-sm text-ink2">Inline preview not supported for {doc.mime}.</div>
+                      <a href={fileUrl} target="_blank" rel="noreferrer" className="ll-btn ll-btn-primary text-xs">
+                        Download original file
+                      </a>
                     </div>
                   )}
-                </>
-              )}
-            </div>
-
-            {/* Validation Issues + Audit Trail */}
-            <div className={`space-y-5 ${mobileTab !== 'issues' ? 'hidden lg:block' : 'block'}`}>
-              <div className="ll-card p-5 space-y-3">
-                <div className="ll-lbl">Validation issues ({extraction?.validationIssues.length ?? 0})</div>
-                {!extraction || extraction.validationIssues.length === 0 ? (
-                  <div className="text-sm text-ok font-medium">All math, format, and duplicate checks passed.</div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {extraction.validationIssues.map((iss) => (
-                      <div
-                        key={iss.id}
-                        className={`p-3 rounded-btn text-xs flex items-start gap-2.5 ${
-                          iss.severity === 'error' ? 'bg-er-bg text-er' : 'bg-wn-bg text-wn'
-                        }`}
-                      >
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-mono font-semibold">{iss.code} · {iss.field}</div>
-                          <div className="mt-0.5">{iss.message}</div>
+                </div>
+              ) : (
+                <div className="bg-[#E9E1D0] p-4 md:p-6 max-h-[75vh] overflow-y-auto space-y-4">
+                  {!detail?.pages.length ? (
+                    <div className="bg-white rounded-lg p-8 text-sm text-mute text-center shadow">
+                      No parsed text pages available yet.
+                    </div>
+                  ) : (
+                    detail.pages.map((pg) => (
+                      <div key={pg.page_no} className="bg-white rounded-lg shadow-md p-5 md:p-6">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-mute border-b border-line pb-2 mb-3">
+                          <span>Page {pg.page_no}{pg.sheet_name ? ` · ${pg.sheet_name}` : ''}</span>
+                          <span>{pg.ocr_used ? `OCR (${Math.round((pg.ocr_confidence || 0) * 100)}%)` : 'Digital text'}</span>
                         </div>
+                        <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#2A2F2C]">
+                          {renderPinnedText(pg.text, pinSnippets)}
+                        </pre>
                       </div>
-                    ))}
+                    ))
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Right Pane: Sub-tabs (Fields | Line items | Issues | History) */}
+            <section className="lg:col-span-6 space-y-4">
+              <div className="hidden lg:flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'fields', label: 'Fields' },
+                    { id: 'lines', label: `Line items (${lineItemsForm.length})` },
+                    { id: 'issues', label: `Issues (${extraction?.validationIssues.length ?? 0})` },
+                    { id: 'history', label: `History (${extraction?.corrections.length ?? 0})` },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setRightTab(t.id)}
+                    className={`h-9 px-3.5 rounded-full text-xs font-semibold transition-colors ${
+                      rightTab === t.id ? 'bg-ink text-card' : 'text-ink2 hover:bg-chip'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                {extraction && (
+                  <div className="ml-auto flex items-center gap-2 text-xs text-mute">
+                    <span>Overall</span>
+                    <ConfidenceMeter value={extraction.overallConfidence} />
                   </div>
                 )}
               </div>
 
-              {extraction && extraction.corrections.length > 0 && (
-                <div className="ll-card p-5 space-y-2.5">
-                  <div className="ll-lbl">Audit log ({extraction.corrections.length})</div>
+              {/* Fields Tab */}
+              <div
+                className={`space-y-4 ${
+                  mobileTab !== 'fields' ? 'hidden lg:block' : 'block'
+                } ${rightTab !== 'fields' ? 'lg:hidden' : ''}`}
+              >
+                {!extraction ? (
+                  <div className="ll-card p-6 text-sm text-mute">Extraction not available yet.</div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {PIN_FIELDS.map((f) => {
+                        const fieldData = extraction.fields[f.key];
+                        const pct = Math.round((fieldData?.confidence ?? 0) * 100);
+                        const barColor = pct >= 85 ? 'bg-ok' : pct >= 60 ? 'bg-wn' : 'bg-er';
+                        const hasErr = errorFields.has(f.key);
+                        const isDirty = (formState[f.key] ?? '') !== (fieldData?.value ?? '');
+                        return (
+                          <div
+                            key={f.key}
+                            className={`rounded-[14px] p-3.5 bg-card border space-y-2 ${
+                              isDirty ? 'border-2 border-ink' : hasErr ? 'border-er' : 'border-line'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs">
+                              <span className={`ll-lbl ${hasErr ? 'text-er' : ''}`}>
+                                {f.label} {isDirty ? '· editing' : ''}
+                              </span>
+                              <span className={`font-mono text-xs ${hasErr ? 'text-er' : 'text-ink2'}`}>{pct}%</span>
+                            </div>
+                            {isDirty && fieldData?.value && (
+                              <div className="font-mono text-xs line-through text-mute">{fieldData.value}</div>
+                            )}
+                            <input
+                              type="text"
+                              value={formState[f.key] ?? ''}
+                              onChange={(e) => setFormState((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                              placeholder="null"
+                              className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white ${
+                                f.mono ? 'font-mono' : ''
+                              } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : 'border-line'}`}
+                            />
+                            <div className="h-1 rounded-full bg-line overflow-hidden">
+                              <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] text-mute truncate">
+                              <span className={`ll-pin ${hasErr ? 'll-pin-error' : ''}`}>{f.pin}</span>
+                              <span className="truncate">{fieldData?.source ? `"${fieldData.source}"` : 'Not found in source'}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-mute">Saved as an audit entry: old value, new value, who, when.</span>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => saveFields()}
+                        className="ll-btn ll-btn-primary h-10 text-xs"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {saving ? 'Saving…' : 'Save corrections'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Line Items Editable Tab */}
+              <div className={`ll-card p-5 space-y-3 ${rightTab !== 'lines' ? 'hidden' : 'block'}`}>
+                <div className="flex items-center justify-between">
+                  <div className="ll-lbl">Line items ({lineItemsForm.length})</div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLineItemsForm((prev) => [...prev, { description: '', quantity: '1', unit_price: '0.00', amount: '0.00' }])
+                    }
+                    className="ll-btn h-8 px-3 text-xs"
+                  >
+                    + Add row
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {lineItemsForm.map((li, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                      <input
+                        value={li.description}
+                        onChange={(e) =>
+                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
+                        }
+                        placeholder="Description"
+                        className="col-span-5 h-9 px-2.5 rounded-lg border border-line bg-white text-xs"
+                      />
+                      <input
+                        value={li.quantity}
+                        onChange={(e) =>
+                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))
+                        }
+                        placeholder="Qty"
+                        className="col-span-2 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
+                      />
+                      <input
+                        value={li.unit_price}
+                        onChange={(e) =>
+                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, unit_price: e.target.value } : r)))
+                        }
+                        placeholder="Unit"
+                        className="col-span-2 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
+                      />
+                      <input
+                        value={li.amount}
+                        onChange={(e) =>
+                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: e.target.value } : r)))
+                        }
+                        placeholder="Amount"
+                        className="col-span-3 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <button type="button" disabled={saving} onClick={() => saveFields(undefined, 'Line items updated')} className="ll-btn ll-btn-primary h-9 text-xs">
+                  Save line items
+                </button>
+              </div>
+
+              {/* Validation Issues Panel (always visible below Fields on desktop, or dedicated tab) */}
+              <div
+                className={`ll-card p-5 space-y-3 ${
+                  mobileTab !== 'issues' ? 'hidden lg:block' : 'block'
+                } ${rightTab === 'lines' || rightTab === 'history' ? 'lg:hidden' : ''}`}
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-semibold text-lg">
+                    {extraction?.validationIssues.length ?? 0} issue(s) to resolve
+                  </h2>
+                  <span className="text-xs text-mute">Decimal precision · 11 rules</span>
+                </div>
+                {!extraction || extraction.validationIssues.length === 0 ? (
+                  <div className="text-sm text-ok font-medium">All math, format, and duplicate checks passed.</div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {extraction.validationIssues.map((iss) => {
+                      const expectedTotal =
+                        iss.code === 'TOTAL_MISMATCH' && typeof iss.details?.expected_total === 'string'
+                          ? Number(iss.details.expected_total).toFixed(2)
+                          : null;
+                      return (
+                        <div
+                          key={iss.id}
+                          className={`p-3 rounded-btn text-xs flex flex-col sm:flex-row sm:items-center gap-2.5 ${
+                            iss.severity === 'error' ? 'bg-er-bg text-[#5A1A0D]' : 'bg-wn-bg text-[#4A2A03]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-white font-mono font-semibold shrink-0 self-start sm:self-center">
+                            <AlertTriangle className="w-3 h-3" />
+                            {iss.code}
+                          </span>
+                          <div className="flex-1 leading-relaxed">{iss.message}</div>
+                          {expectedTotal && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => saveFields({ total: expectedTotal }, `Quick-fix TOTAL_MISMATCH to ${expectedTotal}`)}
+                              className="ll-btn ll-btn-primary h-8 px-3 text-xs shrink-0"
+                            >
+                              Use {expectedTotal}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Audit Trail Tab */}
+              <div className={`ll-card p-5 space-y-3 ${rightTab !== 'history' ? 'hidden' : 'block'}`}>
+                <div className="ll-lbl">Audit log ({extraction?.corrections.length ?? 0})</div>
+                {!extraction?.corrections.length ? (
+                  <div className="text-xs text-mute">No manual edits recorded yet.</div>
+                ) : (
                   <div className="divide-y divide-line text-xs">
                     {extraction.corrections.map((c) => (
-                      <div key={c.id} className="py-2 flex flex-wrap justify-between gap-2">
+                      <div key={c.id} className="py-2.5 flex flex-wrap justify-between gap-2">
                         <div>
                           <span className="font-mono font-semibold">{c.field}</span>:{' '}
                           <span className="line-through text-mute">{c.old_value ?? 'null'}</span> →{' '}
                           <span className="font-mono font-semibold text-ok">{c.new_value ?? 'null'}</span>
+                          {c.reason ? <div className="text-mute mt-0.5">{c.reason}</div> : null}
                         </div>
                         <span className="font-mono text-mute">{c.user_email || 'reviewer'}</span>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
-          </section>
-        </div>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
       </div>
     </AppShell>
   );
