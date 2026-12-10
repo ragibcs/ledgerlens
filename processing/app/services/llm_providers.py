@@ -363,9 +363,9 @@ class HeuristicProvider(LLMProvider):
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         contract = ExtractionContract()
 
-        # 1. Invoice number
+        # 1. Invoice number (OCR-tolerant for No/Na/N0)
         m_inv = re.search(
-            r"(?:invoice\s*(?:no\.?|number|#)|inv\s*(?:no\.?|#)|no\.)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/]{2,28})",
+            r"(?:invoice\s*(?:n[oa0]\.?|number|#|num\.?)|inv\s*(?:n[oa0]\.?|#)|no\.)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/]{2,28})",
             text,
             re.IGNORECASE,
         )
@@ -412,9 +412,11 @@ class HeuristicProvider(LLMProvider):
                         )
                         break
 
-        # 4. Customer name (Bill To / Customer / Buyer)
+        # 4. Customer name (Bill To / Customer / Buyer — OCR-tolerant for Bill Ta/To)
         m_cust = re.search(
-            r"(?:bill\s+to|billed\s+to|customer|buyer|client)\s*[:]\s*(.+)", text, re.IGNORECASE
+            r"(?:bill(?:ed)?\s+t[oa0]|customer|buyer|client)\s*[:\-]?\s+([A-Za-z][^\n]{1,120})",
+            text,
+            re.IGNORECASE,
         )
         if m_cust:
             val = m_cust.group(1).strip()
@@ -447,9 +449,9 @@ class HeuristicProvider(LLMProvider):
         elif "৳" in text:
             contract.currency = ExtractedField(value="BDT", confidence=0.88, source="৳")
 
-        # 6. Money totals: subtotal, tax, total
+        # 6. Money totals: subtotal, tax, total (OCR-tolerant for Subtotat / Total due (USD»:)
         money_pat = r"[$€£৳]?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d{1,4})?|-?\d+(?:\.\d{1,4})?)"
-        m_sub = re.search(r"(?:sub\s*-?\s*total)\s*[:=]?\s*" + money_pat, text, re.IGNORECASE)
+        m_sub = re.search(r"(?:sub\s*-?\s*tota[lt1])\s*[:=]?\s*" + money_pat, text, re.IGNORECASE)
         if m_sub:
             norm = normalize_decimal_str(m_sub.group(1))
             contract.subtotal = ExtractedField(
@@ -468,7 +470,7 @@ class HeuristicProvider(LLMProvider):
             )
 
         m_tot = re.search(
-            r"(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|(?<!sub)(?<!sub-)(?<!sub\s)\btotal)(?:\s*\([A-Z]{3}\))?\s*[:=]?\s*"
+            r"(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|(?<!sub)(?<!sub-)(?<!sub\s)\btota[lt])(?:\s*[\(\[]?[A-Z]{3}[\)\]\»]?)?\s*[:=]?\s*"
             + money_pat,
             text,
             re.IGNORECASE,

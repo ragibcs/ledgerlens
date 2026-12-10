@@ -21,16 +21,18 @@ class OcrResult:
     confidence: float
 
 
-def _upscale_gray(image: Image.Image, target_min_dim: int = 2000) -> np.ndarray:
-    """Convert to grayscale and upscale small/low-res images cleanly for Tesseract LSTM."""
+def _upscale_gray(image: Image.Image, target_min_dim: int = 2400) -> np.ndarray:
+    """Convert to grayscale, upscale small/low-res images cleanly, and add white margin padding."""
     rgb = np.array(image.convert("RGB"))
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     longest = max(h, w)
     if longest < target_min_dim:
-        scale = min(3.0, target_min_dim / float(longest))
-        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    return gray
+        scale = min(3.5, target_min_dim / float(longest))
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_LANCZOS4)
+    # 24px white margin improves Tesseract LSTM edge-character recognition
+    padded = cv2.copyMakeBorder(gray, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255)
+    return padded
 
 
 def _deskew_if_needed(gray: np.ndarray) -> np.ndarray:
@@ -42,7 +44,7 @@ def _deskew_if_needed(gray: np.ndarray) -> np.ndarray:
             angle = -(90 + angle)
         else:
             angle = -angle
-        if 1.0 < abs(angle) < 15.0:
+        if 0.3 < abs(angle) < 15.0:
             (hh, ww) = gray.shape[:2]
             mat = cv2.getRotationMatrix2D((ww // 2, hh // 2), angle, 1.0)
             return cv2.warpAffine(
@@ -50,14 +52,23 @@ def _deskew_if_needed(gray: np.ndarray) -> np.ndarray:
                 mat,
                 (ww, hh),
                 flags=cv2.INTER_CUBIC,
-                borderMode=cv2.BORDER_REPLICATE,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=255,
             )
     return gray
 
 
+def _sharpen_gray(gray: np.ndarray) -> np.ndarray:
+    """Unsharp masking + gentle contrast stretch to restore soft/blurred scan strokes."""
+    norm = cv2.normalize(gray, None, 0, 255, cv2.NORM_MINMAX)  # type: ignore[call-overload]
+    blurred = cv2.GaussianBlur(norm, (0, 0), sigmaX=1.2)
+    sharpened = cv2.addWeighted(norm, 1.6, blurred, -0.6, 0)
+    return sharpened
+
+
 def preprocess_image_for_ocr(image: Image.Image) -> np.ndarray:
     """Apply grayscale, upscale, denoise, deskew, and adaptive threshold for poor/rotated scans."""
-    gray = _upscale_gray(image, target_min_dim=2000)
+    gray = _upscale_gray(image, target_min_dim=2400)
     denoised = cv2.fastNlMeansDenoising(gray, h=7)
     deskewed = _deskew_if_needed(denoised)
     binarized = cv2.adaptiveThreshold(
@@ -90,40 +101,47 @@ def _tesseract_pass(img_arr: np.ndarray, lang: str, psm: int) -> OcrResult:
     return OcrResult(text=text, confidence=avg_conf)
 
 
+def _pick_better(a: OcrResult, b: OcrResult) -> OcrResult:
+    if b.confidence > a.confidence:
+        return b
+    if b.confidence == a.confidence and len(b.text) > len(a.text):
+        return b
+    return a
+
+
 def run_ocr(image: Image.Image, lang: str = "eng") -> OcrResult:
     """
-    Dual-pass adaptive OCR:
-    1. Try clean upscaled grayscale first (best for screenshots & crisp scans where
-       aggressive thresholding destroys thin anti-aliased strokes).
-    2. If confidence < 0.82, also try denoised/deskewed/binarized + columnar PSM 4
-       and return whichever pass achieves higher confidence.
+    Multi-pass adaptive OCR:
+    1. Clean LANCZOS4-upscaled deskewed grayscale (best for crisp screenshots & clean scans).
+    2. Unsharp-masked contrast-stretched grayscale (restores blurred/low-DPI scans).
+    3. Denoised + adaptive Gaussian threshold fallback (for shadowed/uneven camera photos).
+    Returns whichever pass achieves the highest genuine Tesseract word confidence.
     """
     if pytesseract is None:
         return OcrResult(text="", confidence=0.0)
 
     try:
-        clean_gray = _deskew_if_needed(_upscale_gray(image, target_min_dim=2000))
+        clean_gray = _deskew_if_needed(_upscale_gray(image, target_min_dim=2400))
         best = _tesseract_pass(clean_gray, lang=lang, psm=6)
-        if best.confidence >= 0.82 and len(best.text) >= 40:
+        if best.confidence >= 0.94 and len(best.text) >= 40:
             return best
 
-        # Try columnar PSM 4 on clean grayscale
-        cand_col = _tesseract_pass(clean_gray, lang=lang, psm=4)
-        if cand_col.confidence > best.confidence or (
-            cand_col.confidence == best.confidence and len(cand_col.text) > len(best.text)
-        ):
-            best = cand_col
-        if best.confidence >= 0.82 and len(best.text) >= 40:
+        # Pass 2: sharpened + contrast-stretched grayscale (great for slightly blurred scans)
+        sharp_gray = _sharpen_gray(clean_gray)
+        best = _pick_better(best, _tesseract_pass(sharp_gray, lang=lang, psm=6))
+        if best.confidence >= 0.94 and len(best.text) >= 40:
             return best
 
-        # Fallback for noisy/unevenly-lit camera scans: denoised + adaptive threshold
+        # Try columnar layout PSM 4 on clean & sharpened grayscale
+        best = _pick_better(best, _tesseract_pass(clean_gray, lang=lang, psm=4))
+        best = _pick_better(best, _tesseract_pass(sharp_gray, lang=lang, psm=4))
+        if best.confidence >= 0.90 and len(best.text) >= 40:
+            return best
+
+        # Pass 3: denoised + adaptive threshold fallback for uneven lighting / noisy camera photos
         binarized = preprocess_image_for_ocr(image)
         for psm in (6, 4):
-            cand = _tesseract_pass(binarized, lang=lang, psm=psm)
-            if cand.confidence > best.confidence or (
-                cand.confidence == best.confidence and len(cand.text) > len(best.text)
-            ):
-                best = cand
+            best = _pick_better(best, _tesseract_pass(binarized, lang=lang, psm=psm))
         return best
     except Exception as exc:
         logger.warning("Tesseract OCR unavailable or failed: %s", exc)
