@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import time
 from io import BytesIO
@@ -185,17 +186,36 @@ def _dataframe_to_text(df: pd.DataFrame, sheet_name: str) -> tuple[str, list[dic
     return "\n".join(lines), rows
 
 
+MAX_SPREADSHEET_ROWS = 5000
+
+
+def _detect_csv_delimiter(sample_text: str) -> str:
+    try:
+        dialect = csv.Sniffer().sniff(sample_text, delimiters=",;\t|")
+        return dialect.delimiter
+    except csv.Error:
+        first = sample_text.splitlines()[0] if sample_text.splitlines() else ""
+        for sep in (";", "\t", "|", ","):
+            if sep in first:
+                return sep
+        return ","
+
+
 def parse_spreadsheet(data: bytes, mime: str) -> tuple[str, list[ParsedPage], list[dict[str, Any]]]:
-    """Parse XLSX, XLS, or CSV across all sheets into pages + structured rows."""
+    """Parse XLSX, XLS, or CSV across all sheets into pages + structured rows (with delimiter sniffing & row cap)."""
     pages: list[ParsedPage] = []
     all_rows: list[dict[str, Any]] = []
 
     try:
         if mime == "text/csv":
             try:
-                df = pd.read_csv(BytesIO(data), dtype=str)
+                sample = data[:8192].decode("utf-8")
+                encoding = "utf-8"
             except UnicodeDecodeError:
-                df = pd.read_csv(BytesIO(data), dtype=str, encoding="latin-1")
+                sample = data[:8192].decode("latin-1")
+                encoding = "latin-1"
+            delimiter = _detect_csv_delimiter(sample)
+            df = pd.read_csv(BytesIO(data), dtype=str, sep=delimiter, encoding=encoding, nrows=MAX_SPREADSHEET_ROWS)
             text, rows = _dataframe_to_text(df, "CSV")
             pages.append(
                 ParsedPage(
@@ -205,7 +225,12 @@ def parse_spreadsheet(data: bytes, mime: str) -> tuple[str, list[ParsedPage], li
                     ocr_used=False,
                     ocr_confidence=1.0,
                     sheet_name="CSV",
-                    metadata={"row_count": len(rows), "columns": list(df.columns)},
+                    metadata={
+                        "row_count": len(rows),
+                        "columns": list(df.columns),
+                        "delimiter": delimiter,
+                        "truncated": len(rows) >= MAX_SPREADSHEET_ROWS,
+                    },
                 )
             )
             return "csv", pages, rows

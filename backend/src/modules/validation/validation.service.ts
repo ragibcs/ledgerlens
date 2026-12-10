@@ -23,17 +23,21 @@ export class ValidationService {
       [sha256, documentId],
     );
 
-    // 2. Check duplicate invoice (supplier + invoice_no + total)
+    // 2. Check duplicate invoice ONLY against OTHER non-rejected documents' current extractions (LL-D01)
     let duplicateInvoiceIds: string[] = [];
     if (extraction.supplier_name?.value && extraction.invoice_number?.value && extraction.total?.value) {
       const dupInv = await this.db.query<{ id: string }>(
-        `SELECT id FROM extractions
-         WHERE id <> $1
-           AND LOWER(supplier) = LOWER($2)
-           AND LOWER(invoice_no) = LOWER($3)
-           AND total = $4::numeric`,
+        `SELECT e.id FROM extractions e
+         JOIN documents d ON d.id = e.document_id
+         WHERE e.document_id <> $1
+           AND e.is_current = TRUE
+           AND d.status <> 'rejected'
+           AND LOWER(REGEXP_REPLACE(COALESCE(e.supplier, ''), '[^a-zA-Z0-9]', '', 'g')) =
+               LOWER(REGEXP_REPLACE($2, '[^a-zA-Z0-9]', '', 'g'))
+           AND LOWER(e.invoice_no) = LOWER($3)
+           AND e.total = $4::numeric`,
         [
-          extractionId,
+          documentId,
           extraction.supplier_name.value,
           extraction.invoice_number.value,
           extraction.total.value,
@@ -42,7 +46,7 @@ export class ValidationService {
       duplicateInvoiceIds = dupInv.rows.map((r) => r.id);
     }
 
-    // 3. Cross-doc verification (PDF <-> PDF and PDF <-> Excel/CSV with same invoice_no)
+    // 3. Cross-doc verification (only against current extractions of non-rejected peer documents)
     const crossDocMatches: CrossDocReference[] = [];
     if (extraction.invoice_number?.value) {
       const peers = await this.db.query<{
@@ -57,6 +61,8 @@ export class ValidationService {
          FROM extractions e
          JOIN documents d ON d.id = e.document_id
          WHERE e.document_id <> $1
+           AND e.is_current = TRUE
+           AND d.status <> 'rejected'
            AND LOWER(e.invoice_no) = LOWER($2)
          LIMIT 10`,
         [documentId, extraction.invoice_number.value],
@@ -111,7 +117,7 @@ export class ValidationService {
   async getDocumentValidation(documentId: string) {
     const ext = await this.db.query<{ id: string; needs_review: boolean; overall_confidence: string }>(
       `SELECT id, needs_review, overall_confidence::text
-       FROM extractions WHERE document_id = $1 ORDER BY version DESC, created_at DESC LIMIT 1`,
+       FROM extractions WHERE document_id = $1 AND is_current = TRUE ORDER BY version DESC, created_at DESC LIMIT 1`,
       [documentId],
     );
     if (ext.rowCount === 0) {

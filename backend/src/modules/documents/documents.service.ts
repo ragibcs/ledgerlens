@@ -220,6 +220,7 @@ export class DocumentsService {
       queued: 0,
       completed: 0,
       approved: 0,
+      rejected: 0,
       failed: 0,
     };
     for (const r of statusCountsRes.rows) {
@@ -239,7 +240,7 @@ export class DocumentsService {
               (SELECT vi.code FROM validation_issues vi WHERE vi.extraction_id = e.id AND vi.resolved = FALSE ORDER BY CASE vi.severity WHEN 'error' THEN 0 ELSE 1 END LIMIT 1) AS top_issue_code
        FROM documents d
        LEFT JOIN LATERAL (
-         SELECT * FROM extractions WHERE document_id = d.id ORDER BY version DESC, segment_index ASC LIMIT 1
+         SELECT * FROM extractions WHERE document_id = d.id AND is_current = TRUE ORDER BY segment_index ASC LIMIT 1
        ) e ON TRUE
        ${whereSql}
        ORDER BY d.uploaded_at DESC
