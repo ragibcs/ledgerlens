@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { assertValidTransition, DocumentStatus } from '../documents/document-state.machine';
 import { ValidationService } from '../validation/validation.service';
 import { ExtractionInput } from '../validation/validation.types';
-import { PatchExtractionDto } from './extraction.dto';
+import { ApproveDocumentDto, PatchExtractionDto, RejectDocumentDto } from './extraction.dto';
 
 interface ExtractionRow {
   id: string;
@@ -41,7 +42,7 @@ export class ExtractionService {
               raw_json, field_confidence, source_snippets, overall_confidence::text,
               llm_provider, llm_model, needs_review, version, updated_at
        FROM extractions
-       WHERE document_id = $1 AND segment_index = $2
+       WHERE document_id = $1 AND segment_index = $2 AND is_current = TRUE
        ORDER BY version DESC, created_at DESC
        LIMIT 1`,
       [documentId, segmentIndex],
@@ -77,8 +78,6 @@ export class ExtractionService {
     const conf = row.field_confidence || {};
     const src = row.source_snippets || {};
     const raw = row.raw_json || {};
-
-    // Preserve raw invalid values (e.g. non-ISO date or non-3-char currency) if SQL column was coerced to null
     const valOrRaw = (colVal: string | null, rawKey: string) => colVal ?? raw[rawKey]?.value ?? null;
 
     return {
@@ -118,12 +117,22 @@ export class ExtractionService {
       `SELECT id, segment_index, invoice_no, to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date,
               supplier, customer, subtotal::text, tax::text, total::text, currency,
               raw_json, field_confidence, source_snippets, version
-       FROM extractions WHERE document_id = $1 AND segment_index = $2 ORDER BY version DESC LIMIT 1`,
+       FROM extractions WHERE document_id = $1 AND segment_index = $2 AND is_current = TRUE
+       ORDER BY version DESC LIMIT 1`,
       [documentId, segmentIndex],
     );
     const current = currentRes.rows[0];
     if (!current) {
       throw new NotFoundException({ code: 'EXTRACTION_NOT_FOUND', message: 'No extraction to update.' });
+    }
+
+    // LL-D04: Optimistic concurrency check
+    if (dto.expectedVersion !== undefined && dto.expectedVersion !== current.version) {
+      throw new ConflictException({
+        code: 'VERSION_CONFLICT',
+        message: `Extraction was modified by another reviewer (expected v${dto.expectedVersion}, current v${current.version}). Reload before saving.`,
+        details: { expectedVersion: dto.expectedVersion, currentVersion: current.version },
+      });
     }
 
     const updatedRaw = { ...(current.raw_json || {}) };
@@ -140,55 +149,55 @@ export class ExtractionService {
       { dtoKey: 'currency', col: 'currency', oldVal: current.currency ?? updatedRaw.currency?.value ?? null },
     ];
 
-    const safeNum = (v: string | null) => (v && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
-    const safeDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-    const safeCur = (v: string | null) => (v && v.trim().length === 3 ? v.trim().toUpperCase() : null);
-
     await this.db.withTransaction(async (client) => {
-      const sets: string[] = ['version = version + 1', 'updated_at = NOW()'];
-      const params: unknown[] = [current.id];
-      let pIdx = 2;
+      const sets: string[] = ['version = version + 1', 'edited_by = $2', 'edited_at = NOW()', 'updated_at = NOW()'];
+      const params: unknown[] = [current.id, userId];
+      let pIdx = 3;
+      let anyChanged = false;
 
       for (const { dtoKey, col, oldVal } of fieldMap) {
-        if (dto[dtoKey] !== undefined) {
-          const newVal = dto[dtoKey] as string | null;
-          if (String(oldVal ?? '') !== String(newVal ?? '')) {
-            await client.query(
-              `INSERT INTO corrections (extraction_id, field, old_value, new_value, reason, user_id)
-               VALUES ($1, $2, $3, $4, $5, $6)`,
-              [current.id, dtoKey, oldVal, newVal, dto.reason || 'Manual reviewer edit', userId],
-            );
-            updatedConf[dtoKey] = 1.0;
-          }
-          updatedRaw[dtoKey] = {
-            ...(updatedRaw[dtoKey] || {}),
-            value: newVal,
-            confidence: 1.0,
-          };
-
-          if (col === 'subtotal' || col === 'tax' || col === 'total') {
-            sets.push(`${col} = $${pIdx}::numeric`);
-            params.push(safeNum(newVal));
-          } else if (col === 'invoice_date') {
-            sets.push(`${col} = $${pIdx}::date`);
-            params.push(safeDate(newVal));
-          } else if (col === 'currency') {
-            sets.push(`${col} = $${pIdx}`);
-            params.push(safeCur(newVal));
-          } else {
-            sets.push(`${col} = $${pIdx}`);
-            params.push(newVal);
-          }
-          pIdx += 1;
+        if (dto[dtoKey] === undefined) continue;
+        const newVal = dto[dtoKey] as string | null;
+        // LL-D03: Only mutate, audit, and set confidence=1.0 when value ACTUALLY changed
+        if (String(oldVal ?? '') === String(newVal ?? '')) {
+          continue;
         }
+        anyChanged = true;
+        await client.query(
+          `INSERT INTO corrections (extraction_id, field, old_value, new_value, reason, user_id)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [current.id, dtoKey, oldVal, newVal, dto.reason || 'Manual reviewer edit', userId],
+        );
+        updatedConf[dtoKey] = 1.0;
+        updatedRaw[dtoKey] = {
+          ...(updatedRaw[dtoKey] || {}),
+          value: newVal,
+          confidence: 1.0,
+        };
+
+        if (col === 'subtotal' || col === 'tax' || col === 'total') {
+          sets.push(`${col} = $${pIdx}::numeric`);
+          params.push(newVal);
+        } else if (col === 'invoice_date') {
+          sets.push(`${col} = $${pIdx}::date`);
+          params.push(newVal);
+        } else if (col === 'currency') {
+          sets.push(`${col} = $${pIdx}`);
+          params.push(newVal ? newVal.toUpperCase() : null);
+        } else {
+          sets.push(`${col} = $${pIdx}`);
+          params.push(newVal);
+        }
+        pIdx += 1;
       }
 
-      sets.push(`field_confidence = $${pIdx++}::jsonb`);
-      params.push(JSON.stringify(updatedConf));
-      sets.push(`raw_json = $${pIdx++}::jsonb`);
-      params.push(JSON.stringify(updatedRaw));
-
-      await client.query(`UPDATE extractions SET ${sets.join(', ')} WHERE id = $1`, params);
+      if (anyChanged || dto.line_items) {
+        sets.push(`field_confidence = $${pIdx++}::jsonb`);
+        params.push(JSON.stringify(updatedConf));
+        sets.push(`raw_json = $${pIdx++}::jsonb`);
+        params.push(JSON.stringify(updatedRaw));
+        await client.query(`UPDATE extractions SET ${sets.join(', ')} WHERE id = $1`, params);
+      }
 
       if (dto.line_items) {
         await client.query('DELETE FROM line_items WHERE extraction_id = $1', [current.id]);
@@ -201,9 +210,9 @@ export class ExtractionService {
               current.id,
               i,
               it.description ?? null,
-              safeNum(it.quantity ?? null),
-              safeNum(it.unit_price ?? null),
-              safeNum(it.amount ?? null),
+              it.quantity ?? null,
+              it.unit_price ?? null,
+              it.amount ?? null,
             ],
           );
         }
@@ -238,26 +247,72 @@ export class ExtractionService {
     return this.getByDocumentId(documentId, segmentIndex);
   }
 
-  async approveDocument(documentId: string, userId: string) {
-    const ext = await this.db.query<{ id: string }>(
-      'SELECT id FROM extractions WHERE document_id = $1 ORDER BY version DESC LIMIT 1',
+  async approveDocument(documentId: string, userId: string, dto: ApproveDocumentDto = {}) {
+    const docRes = await this.db.query<{ status: DocumentStatus }>(
+      'SELECT status FROM documents WHERE id = $1',
+      [documentId],
+    );
+    if (docRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' });
+    }
+    assertValidTransition(docRes.rows[0].status, 'approved');
+
+    const ext = await this.db.query<{ id: string; version: number }>(
+      'SELECT id, version FROM extractions WHERE document_id = $1 AND is_current = TRUE ORDER BY segment_index ASC LIMIT 1',
       [documentId],
     );
     if (ext.rowCount === 0) {
       throw new NotFoundException({ code: 'EXTRACTION_NOT_FOUND', message: 'No extraction found to approve.' });
     }
+
+    if (dto.expectedVersion !== undefined && dto.expectedVersion !== ext.rows[0].version) {
+      throw new ConflictException({
+        code: 'VERSION_CONFLICT',
+        message: `Document changed (expected v${dto.expectedVersion}, current v${ext.rows[0].version}).`,
+      });
+    }
+
+    // LL-D04: Guard against silently approving unresolved error-severity validation issues
+    const openErrors = await this.db.query<{ id: string; code: string }>(
+      `SELECT vi.id, vi.code FROM validation_issues vi
+       JOIN extractions e ON e.id = vi.extraction_id
+       WHERE e.document_id = $1 AND e.is_current = TRUE AND vi.severity = 'error' AND vi.resolved = FALSE`,
+      [documentId],
+    );
+    const ackSet = new Set(dto.acknowledgedIssueIds || []);
+    const unacknowledged = openErrors.rows.filter((e) => !ackSet.has(e.id));
+    if (unacknowledged.length > 0 || (openErrors.rows.length > 0 && !dto.reason?.trim())) {
+      throw new ConflictException({
+        code: 'UNRESOLVED_ERRORS',
+        message: 'Document has unresolved error-severity validation issues. Fix them or acknowledge each issue with a reason.',
+        details: { unacknowledgedIssues: unacknowledged },
+      });
+    }
+
     await this.db.withTransaction(async (client) => {
       await client.query(
         `UPDATE extractions SET needs_review = FALSE, approved_by = $2, approved_at = NOW(), updated_at = NOW()
-         WHERE document_id = $1`,
+         WHERE document_id = $1 AND is_current = TRUE`,
         [documentId, userId],
       );
       await client.query(
         `UPDATE validation_issues SET resolved = TRUE, resolved_by = $2, resolved_at = NOW()
-         WHERE extraction_id IN (SELECT id FROM extractions WHERE document_id = $1)`,
+         WHERE extraction_id IN (SELECT id FROM extractions WHERE document_id = $1 AND is_current = TRUE)`,
         [documentId, userId],
       );
       await client.query(`UPDATE documents SET status = 'approved', updated_at = NOW() WHERE id = $1`, [documentId]);
+      await client.query(
+        `INSERT INTO approvals (document_id, extraction_id, extraction_version, action, user_id, reason, acknowledged_issue_ids)
+         VALUES ($1, $2, $3, 'approved', $4, $5, $6::jsonb)`,
+        [
+          documentId,
+          ext.rows[0].id,
+          ext.rows[0].version,
+          userId,
+          dto.reason || 'Approved',
+          JSON.stringify(dto.acknowledgedIssueIds || []),
+        ],
+      );
     });
 
     const next = await this.db.query<{ id: string }>(
@@ -268,21 +323,37 @@ export class ExtractionService {
     return { documentId, status: 'approved', nextReviewId: next.rows[0]?.id ?? null };
   }
 
-  async rejectDocument(documentId: string, userId: string, reason?: string) {
-    const doc = await this.db.query('SELECT id FROM documents WHERE id = $1', [documentId]);
-    if (doc.rowCount === 0) {
+  async rejectDocument(documentId: string, userId: string, dto: RejectDocumentDto) {
+    const docRes = await this.db.query<{ status: DocumentStatus }>(
+      'SELECT status FROM documents WHERE id = $1',
+      [documentId],
+    );
+    if (docRes.rowCount === 0) {
       throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' });
     }
+    assertValidTransition(docRes.rows[0].status, 'rejected');
+
+    const ext = await this.db.query<{ id: string; version: number }>(
+      'SELECT id, version FROM extractions WHERE document_id = $1 AND is_current = TRUE LIMIT 1',
+      [documentId],
+    );
+
     await this.db.withTransaction(async (client) => {
       await client.query(
-        `UPDATE documents SET status = 'rejected', error_message = COALESCE($2, error_message), updated_at = NOW()
-         WHERE id = $1`,
-        [documentId, reason || 'Rejected by reviewer'],
+        `UPDATE documents SET status = 'rejected', error_message = $2, updated_at = NOW() WHERE id = $1`,
+        [documentId, dto.reason],
       );
+      if (ext.rows[0]) {
+        await client.query(
+          `INSERT INTO approvals (document_id, extraction_id, extraction_version, action, user_id, reason)
+           VALUES ($1, $2, $3, 'rejected', $4, $5)`,
+          [documentId, ext.rows[0].id, ext.rows[0].version, userId, dto.reason],
+        );
+      }
       await client.query(
         `INSERT INTO processing_events (document_id, stage, status, error, metadata)
          VALUES ($1, 'review', 'completed', $2, $3::jsonb)`,
-        [documentId, reason || 'Rejected by reviewer', JSON.stringify({ rejected_by: userId })],
+        [documentId, dto.reason, JSON.stringify({ rejected_by: userId })],
       );
     });
     return { documentId, status: 'rejected' };

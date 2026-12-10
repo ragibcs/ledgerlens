@@ -1,4 +1,6 @@
 import Decimal from 'decimal.js';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   ExtractionInput,
   ValidationContext,
@@ -6,16 +8,29 @@ import {
   ValidationResult,
 } from './validation.types';
 
-export const ISO_4217_CURRENCIES = new Set([
-  'USD', 'EUR', 'GBP', 'BDT', 'INR', 'CAD', 'AUD', 'JPY', 'CNY', 'CHF',
-  'SGD', 'AED', 'SAR', 'SEK', 'NOK', 'DKK', 'NZD', 'HKD', 'MYR', 'THB',
-  'PHP', 'IDR', 'KRW', 'BRL', 'MXN', 'ZAR', 'PLN', 'TRY', 'CZK', 'ILS',
-]);
+function loadIso4217(): Record<string, number> {
+  const candidates = [
+    path.resolve(__dirname, 'iso4217.json'),
+    path.resolve(process.cwd(), 'src/modules/validation/iso4217.json'),
+    path.resolve(process.cwd(), '../shared/iso4217.json'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return JSON.parse(fs.readFileSync(p, 'utf8')) as Record<string, number>;
+    }
+  }
+  return { USD: 2, EUR: 2, GBP: 2, BDT: 2, JPY: 0, KWD: 3 };
+}
 
-function parseDecimalStrict(raw: string | null | undefined): Decimal | null {
+export const ISO_4217_MINOR_UNITS: Record<string, number> = loadIso4217();
+export const ISO_4217_CURRENCIES = new Set(Object.keys(ISO_4217_MINOR_UNITS));
+
+const STRICT_DECIMAL_RE = /^-?\d{1,14}(?:\.\d{1,4})?$/;
+
+export function parseDecimalStrict(raw: string | null | undefined): Decimal | null {
   if (raw === null || raw === undefined) return null;
   const trimmed = String(raw).trim();
-  if (!trimmed) return null;
+  if (!trimmed || !STRICT_DECIMAL_RE.test(trimmed)) return null;
   try {
     const d = new Decimal(trimmed);
     if (!d.isFinite()) return null;
@@ -25,7 +40,7 @@ function parseDecimalStrict(raw: string | null | undefined): Decimal | null {
   }
 }
 
-function isValidIsoDate(raw: string | null | undefined): boolean {
+export function isValidIsoDate(raw: string | null | undefined): boolean {
   if (!raw) return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
   if (!m) return false;
@@ -39,17 +54,31 @@ function isValidIsoDate(raw: string | null | undefined): boolean {
   return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
 }
 
+function effectiveTolerance(baseTol: string, currencyCode?: string | null): Decimal {
+  const configured = parseDecimalStrict(baseTol) ?? new Decimal('0.01');
+  if (configured.isZero()) return configured;
+  const code = currencyCode?.trim().toUpperCase();
+  if (code && code in ISO_4217_MINOR_UNITS) {
+    const decimals = ISO_4217_MINOR_UNITS[code];
+    if (decimals === 0) return Decimal.max(configured, new Decimal('1'));
+    if (decimals === 3) return Decimal.min(configured, new Decimal('0.005'));
+  }
+  return configured;
+}
+
 /**
  * Pure, exact-Decimal invoice validation engine.
- * Implements all 11 required validation codes from agent.md.
+ * Implements all 11 required validation codes from agent.md with strict decimal parsing
+ * and full ISO 4217 currency support.
  */
 export function runValidationEngine(
   extraction: ExtractionInput,
   ctx: ValidationContext,
 ): ValidationResult {
   const issues: ValidationIssueItem[] = [];
-  const tolerance = new Decimal(ctx.tolerance || '0.01');
+  const tolerance = effectiveTolerance(ctx.tolerance || '0.01', extraction.currency?.value);
   const minConf = ctx.lowConfidenceThreshold ?? 0.75;
+  const isCreditNote = ctx.documentSubtype === 'credit_note';
 
   // 1. Required fields (MISSING_FIELD)
   const requiredFields: Array<{ key: keyof ExtractionInput; label: string }> = [
@@ -73,15 +102,29 @@ export function runValidationEngine(
     }
   }
 
-  // 2. Date format (INVALID_DATE)
-  if (extraction.invoice_date?.value && !isValidIsoDate(extraction.invoice_date.value)) {
-    issues.push({
-      code: 'INVALID_DATE',
-      severity: 'error',
-      field: 'invoice_date',
-      message: `Invoice date '${extraction.invoice_date.value}' is not a valid calendar date.`,
-      details: { value: extraction.invoice_date.value },
-    });
+  // 2. Date format & plausibility (INVALID_DATE)
+  if (extraction.invoice_date?.value) {
+    if (!isValidIsoDate(extraction.invoice_date.value)) {
+      issues.push({
+        code: 'INVALID_DATE',
+        severity: 'error',
+        field: 'invoice_date',
+        message: `Invoice date '${extraction.invoice_date.value}' is not a valid calendar date.`,
+        details: { value: extraction.invoice_date.value },
+      });
+    } else {
+      const dt = new Date(`${extraction.invoice_date.value}T00:00:00Z`);
+      const maxFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+      if (dt > maxFuture) {
+        issues.push({
+          code: 'INVALID_DATE',
+          severity: 'warning',
+          field: 'invoice_date',
+          message: `Invoice date '${extraction.invoice_date.value}' is more than 1 year in the future.`,
+          details: { value: extraction.invoice_date.value, reason: 'far_future' },
+        });
+      }
+    }
   }
 
   // 3. Currency ISO 4217 (INVALID_CURRENCY)
@@ -93,12 +136,12 @@ export function runValidationEngine(
       code: 'INVALID_CURRENCY',
       severity: 'error',
       field: 'currency',
-      message: `Currency '${extraction.currency.value}' is not a supported ISO 4217 code.`,
+      message: `Currency '${extraction.currency.value}' is not a valid ISO 4217 code.`,
       details: { value: extraction.currency.value },
     });
   }
 
-  // 4. Numeric parsing & non-negative total (INVALID_NUMBER)
+  // 4. Strict numeric parsing & non-negative total unless credit_note (INVALID_NUMBER)
   const subtotalDec = parseDecimalStrict(extraction.subtotal?.value);
   const taxDec = parseDecimalStrict(extraction.tax?.value);
   const totalDec = parseDecimalStrict(extraction.total?.value);
@@ -113,18 +156,18 @@ export function runValidationEngine(
         code: 'INVALID_NUMBER',
         severity: 'error',
         field: name,
-        message: `Field '${name}' has non-numeric value '${raw}'.`,
+        message: `Field '${name}' has invalid decimal value '${raw}'.`,
         details: { value: raw },
       });
     }
   }
 
-  if (totalDec !== null && totalDec.isNegative()) {
+  if (totalDec !== null && totalDec.isNegative() && !isCreditNote) {
     issues.push({
       code: 'INVALID_NUMBER',
       severity: 'error',
       field: 'total',
-      message: `Invoice total cannot be negative (${totalDec.toFixed(2)}).`,
+      message: `Invoice total cannot be negative (${totalDec.toFixed(2)}) unless marked as a credit note.`,
       details: { value: totalDec.toFixed(4) },
     });
   }
@@ -181,17 +224,18 @@ export function runValidationEngine(
     }
   }
 
-  // 7. Total arithmetic: subtotal + tax = total (TOTAL_MISMATCH)
-  if (subtotalDec !== null && totalDec !== null) {
+  // 7. Total arithmetic: subtotal + tax = total, OR fallback sum(lines) + tax = total when subtotal is missing
+  const effectiveBase = subtotalDec ?? (validLineAmounts > 0 ? lineSum : null);
+  if (effectiveBase !== null && totalDec !== null) {
     const effectiveTax = taxDec ?? new Decimal(0);
-    const expectedTotal = subtotalDec.plus(effectiveTax);
+    const expectedTotal = effectiveBase.plus(effectiveTax);
     const diff = expectedTotal.minus(totalDec).abs();
     if (diff.gt(tolerance)) {
       issues.push({
         code: 'TOTAL_MISMATCH',
         severity: 'error',
         field: 'total',
-        message: `Subtotal (${subtotalDec.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}, but total is ${totalDec.toFixed(2)} (off by ${diff.toFixed(2)}).`,
+        message: `${subtotalDec ? 'Subtotal' : 'Sum of lines'} (${effectiveBase.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}, but total is ${totalDec.toFixed(2)} (off by ${diff.toFixed(2)}).`,
         details: {
           expected_total: expectedTotal.toFixed(4),
           actual_total: totalDec.toFixed(4),
@@ -212,7 +256,7 @@ export function runValidationEngine(
     });
   }
 
-  // 9. Duplicate invoice (supplier + invoice_no + total) (DUPLICATE_INVOICE)
+  // 9. Duplicate invoice (DUPLICATE_INVOICE)
   if (ctx.duplicateInvoiceIds && ctx.duplicateInvoiceIds.length > 0) {
     issues.push({
       code: 'DUPLICATE_INVOICE',
@@ -223,7 +267,7 @@ export function runValidationEngine(
     });
   }
 
-  // 10. Cross-document verification (PDF <-> PDF, PDF <-> Excel/CSV) (CROSS_DOC_MISMATCH)
+  // 10. Cross-document verification (CROSS_DOC_MISMATCH)
   if (ctx.crossDocMatches && ctx.crossDocMatches.length > 0) {
     for (const ref of ctx.crossDocMatches) {
       const refTotal = parseDecimalStrict(ref.total);
@@ -252,12 +296,11 @@ export function runValidationEngine(
     }
   }
 
-  // 11. Low confidence check (LOW_CONFIDENCE)
-  const confFields: Array<{ key: keyof ExtractionInput; field: { value: string | null; confidence: number } }> = [
+  // 11. Low confidence check — only on required / high-impact financial fields (not optional customer_name)
+  const highImpactFields: Array<{ key: keyof ExtractionInput; field: { value: string | null; confidence: number } }> = [
     { key: 'invoice_number', field: extraction.invoice_number },
     { key: 'invoice_date', field: extraction.invoice_date },
     { key: 'supplier_name', field: extraction.supplier_name },
-    { key: 'customer_name', field: extraction.customer_name },
     { key: 'subtotal', field: extraction.subtotal },
     { key: 'tax', field: extraction.tax },
     { key: 'total', field: extraction.total },
@@ -267,7 +310,7 @@ export function runValidationEngine(
   const confScores: number[] = [];
   let hasLowConfidence = false;
 
-  for (const { key, field } of confFields) {
+  for (const { key, field } of highImpactFields) {
     if (field?.value !== null && field?.value !== undefined && String(field.value).trim() !== '') {
       const c = Number(field.confidence ?? 0);
       confScores.push(c);

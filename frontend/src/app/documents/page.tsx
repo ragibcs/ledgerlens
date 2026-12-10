@@ -6,6 +6,7 @@ import { AppShell } from '@/components/AppShell';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { apiFetch, DocumentItem } from '@/lib/api';
+import { formatMoney } from '@/lib/money';
 
 const STATUS_TABS = [
   { id: 'all', label: 'All' },
@@ -169,7 +170,7 @@ export default function DocumentsPage() {
                     </div>
 
                     <div className="hidden lg:block font-mono text-xs text-right font-medium">
-                      {doc.total ? `${doc.currency || ''} ${Number(doc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '—'}
+                      {doc.total ? formatMoney(doc.total, doc.currency) : '—'}
                     </div>
 
                     <div className="flex items-center justify-between lg:block mt-2.5 lg:mt-0">
@@ -184,7 +185,7 @@ export default function DocumentsPage() {
                         <StatusBadge status={doc.status} />
                       )}
                       <div className="lg:hidden font-mono text-sm font-medium">
-                        {doc.total ? `${doc.currency || ''} ${Number(doc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : ''}
+                        {doc.total ? formatMoney(doc.total, doc.currency) : ''}
                       </div>
                     </div>
 

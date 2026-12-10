@@ -8,6 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
 import { apiFetch, DocumentItem, ExtractionDetail, getEventsUrl, getFileUrl } from '@/lib/api';
+import { formatDecimalString } from '@/lib/money';
 
 interface DocumentDetailResponse {
   document: DocumentItem & { sha256: string; last_job_id: string | null };
@@ -621,7 +622,7 @@ export default function DocumentReviewPage() {
                     {extraction.validationIssues.map((iss) => {
                       const expectedTotal =
                         iss.code === 'TOTAL_MISMATCH' && typeof iss.details?.expected_total === 'string'
-                          ? Number(iss.details.expected_total).toFixed(2)
+                          ? formatDecimalString(iss.details.expected_total, 2).replace(/,/g, '')
                           : null;
                       return (
                         <div

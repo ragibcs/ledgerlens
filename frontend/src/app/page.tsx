@@ -7,6 +7,7 @@ import { AppShell } from '@/components/AppShell';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { apiFetch, DocumentItem } from '@/lib/api';
+import { formatMoney } from '@/lib/money';
 
 interface SummaryResponse {
   counts: {
@@ -221,7 +222,7 @@ export default function DashboardPage() {
                         <div className="font-medium text-sm truncate">{doc.filename}</div>
                         <div className="font-mono text-xs text-mute truncate">
                           {doc.supplier || 'Pending extraction'}
-                          {doc.total ? ` · ${doc.currency || ''} ${Number(doc.total).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : ''}
+                          {doc.total ? ` · ${formatMoney(doc.total, doc.currency)}` : ''}
                         </div>
                       </div>
                     </div>

@@ -447,7 +447,7 @@ Severity: **P0** blocks production · **P1** serious · **P2** should fix · **P
 
 ```text
 Phase 0: [x] B01 [x] B02 [x] B03 [x] B04 [x] B05
-Phase 1: [ ] D01 [ ] D02 [ ] D03 [ ] D04 [ ] D05 [ ] D06 [ ] D07
+Phase 1: [x] D01 [x] D02 [x] D03 [x] D04 [x] D05 [x] D06 [x] D07
 Phase 2: [ ] S01 [ ] S02 [ ] S03 [ ] S04 [ ] S05 [ ] S06 [ ] S07 [ ] S08 [ ] S09 [ ] S10
 Phase 3: [ ] R01 [ ] R02 [ ] R03 [ ] R04 [ ] R05 [ ] R06 [ ] R07 [ ] R08 [ ] R09
 Phase 4: [ ] G01 [ ] G02 [ ] G03 [ ] G04 [ ] G05 [ ] G06

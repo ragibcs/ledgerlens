@@ -59,6 +59,7 @@ export interface CrossDocReference {
 export interface ValidationContext {
   tolerance: string;
   lowConfidenceThreshold: number;
+  documentSubtype?: 'invoice' | 'credit_note';
   duplicateFileIds?: string[];
   duplicateInvoiceIds?: string[];
   crossDocMatches?: CrossDocReference[];

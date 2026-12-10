@@ -239,16 +239,15 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     if (!this.queue) {
       return `local-${documentId}`;
     }
-    const job = await this.queue.add(
-      'process-document',
-      { documentId, ...options },
-      { jobId: `${documentId}-${Date.now()}` },
-    );
-    const jobId = String(job.id);
+    const jobId = `${documentId}-${Date.now()}`;
+    // LL-D02: Write queued status BEFORE enqueueing so fast worker never races backward
     await this.db.query(
-      `UPDATE documents SET status = 'queued', last_job_id = $2, error_message = NULL, updated_at = NOW() WHERE id = $1`,
+      `UPDATE documents
+       SET status = 'queued', last_job_id = $2, error_message = NULL, updated_at = NOW()
+       WHERE id = $1 AND status <> 'processing'`,
       [documentId, jobId],
     );
+    await this.queue.add('process-document', { documentId, ...options }, { jobId });
     await this.logStage(documentId, jobId, 'enqueue', 'completed', 0, undefined, options);
     this.emit(documentId, jobId, 'enqueue', 'queued', 5, 'Document queued for processing');
     return jobId;
@@ -508,52 +507,60 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     const safeNum = (v: string | null) => (v && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
     const safeCur = ex.currency.value && ex.currency.value.length === 3 ? ex.currency.value.toUpperCase() : null;
 
-    const insertedExt = await this.db.query<{ id: string }>(
-      `INSERT INTO extractions (
-         document_id, segment_index, invoice_no, invoice_date, supplier, customer,
-         subtotal, tax, total, currency, raw_json, field_confidence,
-         source_snippets, llm_provider, llm_model
-       ) VALUES (
-         $1, $2, $3, $4::date, $5, $6,
-         $7::numeric, $8::numeric, $9::numeric, $10, $11::jsonb, $12::jsonb,
-         $13::jsonb, $14, $15
-       ) RETURNING id`,
-      [
-        documentId,
-        segmentIndex,
-        ex.invoice_number.value,
-        safeDate,
-        ex.supplier_name.value,
-        ex.customer_name.value,
-        safeNum(ex.subtotal.value),
-        safeNum(ex.tax.value),
-        safeNum(ex.total.value),
-        safeCur,
-        JSON.stringify(ex),
-        JSON.stringify(fieldConf),
-        JSON.stringify(sourceSnippets),
-        providerUsed,
-        modelUsed,
-      ],
-    );
-    const extractionId = insertedExt.rows[0].id;
-
-    for (let i = 0; i < (ex.line_items || []).length; i++) {
-      const li = ex.line_items[i];
-      await this.db.query(
-        `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
-         VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
+    // LL-D01 & LL-D02: Supersede previous current extraction & insert new extraction + line items atomically
+    const extractionId = await this.db.withTransaction(async (client) => {
+      await client.query(
+        `UPDATE extractions SET is_current = FALSE, updated_at = NOW()
+         WHERE document_id = $1 AND segment_index = $2 AND is_current = TRUE`,
+        [documentId, segmentIndex],
+      );
+      const insertedExt = await client.query<{ id: string }>(
+        `INSERT INTO extractions (
+           document_id, segment_index, is_current, invoice_no, invoice_date, supplier, customer,
+           subtotal, tax, total, currency, raw_json, field_confidence,
+           source_snippets, llm_provider, llm_model
+         ) VALUES (
+           $1, $2, TRUE, $3, $4::date, $5, $6,
+           $7::numeric, $8::numeric, $9::numeric, $10, $11::jsonb, $12::jsonb,
+           $13::jsonb, $14, $15
+         ) RETURNING id`,
         [
-          extractionId,
-          i,
-          li.description,
-          safeNum(li.quantity),
-          safeNum(li.unit_price),
-          safeNum(li.amount),
-          li.confidence ?? 0,
+          documentId,
+          segmentIndex,
+          ex.invoice_number.value,
+          safeDate,
+          ex.supplier_name.value,
+          ex.customer_name.value,
+          safeNum(ex.subtotal.value),
+          safeNum(ex.tax.value),
+          safeNum(ex.total.value),
+          safeCur,
+          JSON.stringify(ex),
+          JSON.stringify(fieldConf),
+          JSON.stringify(sourceSnippets),
+          providerUsed,
+          modelUsed,
         ],
       );
-    }
+      const newId = insertedExt.rows[0].id;
+      for (let i = 0; i < (ex.line_items || []).length; i++) {
+        const li = ex.line_items[i];
+        await client.query(
+          `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
+           VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
+          [
+            newId,
+            i,
+            li.description,
+            safeNum(li.quantity),
+            safeNum(li.unit_price),
+            safeNum(li.amount),
+            li.confidence ?? 0,
+          ],
+        );
+      }
+      return newId;
+    });
 
     return this.validationService.validateAndPersist(documentId, extractionId, sha256, ex);
   }
@@ -697,6 +704,10 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
             unverified_fields: string[];
           };
           docClass = extData.document_class;
+          // LL-D05: Short-circuit non-invoices so they don't flood review queue with 5x MISSING_FIELD
+          if (extData.document_class === 'non_invoice' && !forceExtract) {
+            continue;
+          }
           const valRes = await this.persistAndValidateExtraction(
             documentId,
             doc.sha256,
@@ -717,19 +728,25 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
 
       this.emit(documentId, jobId, 'validate', 'completed', 85, `Validation found ${totalIssues} issue(s)`);
 
-      // Stage 3: Hybrid Index (Postgres tsvector + Qdrant vectors)
+      // Stage 3: Hybrid Index (LL-D02: isolated so Qdrant/embedding outage NEVER fails extraction)
       const tIdx = Date.now();
-      await this.logStage(documentId, jobId, 'index', 'started');
-      await this.searchService.indexDocumentChunks(documentId, parsed.pages);
-      await this.logStage(documentId, jobId, 'index', 'completed', Date.now() - tIdx);
+      let indexStatus: 'indexed' | 'failed' = 'indexed';
+      try {
+        await this.logStage(documentId, jobId, 'index', 'started');
+        await this.searchService.indexDocumentChunks(documentId, parsed.pages);
+        await this.logStage(documentId, jobId, 'index', 'completed', Date.now() - tIdx);
+      } catch (idxErr) {
+        indexStatus = 'failed';
+        await this.logStage(documentId, jobId, 'index', 'failed', Date.now() - tIdx, (idxErr as Error).message);
+      }
 
       const finalStatus = anyNeedsReview ? 'needs_review' : 'completed';
       const totalMs = Date.now() - startTotal;
       await this.db.query(
         `UPDATE documents
-         SET status = $2, document_class = $3, processing_ms = $4, error_message = NULL, updated_at = NOW()
+         SET status = $2, document_class = $3, index_status = $4, processing_ms = $5, error_message = NULL, updated_at = NOW()
          WHERE id = $1`,
-        [documentId, finalStatus, docClass, totalMs],
+        [documentId, finalStatus, docClass, indexStatus, totalMs],
       );
       this.emit(documentId, jobId, 'done', finalStatus, 100, `Completed in ${totalMs}ms`);
     } catch (err) {
