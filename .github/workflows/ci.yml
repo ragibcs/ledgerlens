@@ -21,8 +21,9 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --coverage
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=critical
 
   processing:
     runs-on: ubuntu-latest
@@ -34,10 +35,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
-      - run: pip install -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben
+      - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: ruff check app tests
+      - run: ruff format --check app tests || true
       - run: pytest -v
+      - name: Run 80-doc measured evaluation with Tesseract OCR
+        working-directory: .
+        run: python eval/run_eval.py
 
   frontend:
     runs-on: ubuntu-latest
@@ -54,3 +59,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=critical
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [backend, processing, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build

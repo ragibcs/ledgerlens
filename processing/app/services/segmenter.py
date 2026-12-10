@@ -15,6 +15,11 @@ INVOICE_KEYWORDS = [
     r"\bvat\b|\bgst\b|\bsales\s+tax\b",
     r"\bunit\s*price\b|\bqty\b|\bquantity\b",
     r"\bpayment\s+terms\b|\bdue\s+date\b",
+    # Multilingual indicators (LL-G04: Bengali & Arabic invoices)
+    r"চালান|ইনভয়েস|বিল\s*নং",
+    r"মোট\s*টাকা|ভ্যাট",
+    r"فاتورة|رقم\s*الفاتورة",
+    r"المجموع|الإجمالي|ضريبة",
 ]
 
 NON_INVOICE_HINTS = [

@@ -114,8 +114,8 @@ export function AppShell({
           )}
         </Link>
 
-        <nav className={`flex flex-col gap-1 ${collapsed ? 'items-center' : 'w-full'}`}>
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        <nav aria-label="Main navigation" className={`flex flex-col gap-1 ${collapsed ? 'items-center' : 'w-full'}`}>
+          {NAV_ITEMS.filter((item) => !(user?.role === 'viewer' && item.href === '/upload')).map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
               <Link
@@ -123,6 +123,7 @@ export function AppShell({
                 href={href}
                 title={label}
                 aria-label={label}
+                aria-current={active ? 'page' : undefined}
                 className={`flex items-center transition-colors ${
                   collapsed
                     ? 'w-12 h-12 rounded-[14px] justify-center'

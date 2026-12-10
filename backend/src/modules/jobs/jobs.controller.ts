@@ -49,4 +49,10 @@ export class JobsController {
   stats() {
     return this.jobsService.getQueueStats();
   }
+
+  @Get('jobs/dlq')
+  @Roles('admin', 'reviewer')
+  dlq(@Query('limit') limit?: string) {
+    return this.jobsService.listDeadLetterJobs(limit ? parseInt(limit, 10) : 50);
+  }
 }

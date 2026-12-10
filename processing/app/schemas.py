@@ -88,6 +88,7 @@ class ExtractResponse(BaseModel):
     model_used: str
     extraction: ExtractionContract
     unverified_fields: list[str] = Field(default_factory=list)
+    truncated: bool = False
     duration_ms: int
 
 

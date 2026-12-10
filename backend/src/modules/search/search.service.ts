@@ -153,16 +153,21 @@ export class SearchService {
     const q = (query.q || '').trim();
     const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100);
 
+    const degraded: string[] = [];
     const keywordHits =
       mode === 'keyword' || mode === 'hybrid' || !q ? await this.keywordSearch(query, limit) : [];
-    const semanticHits =
-      q && (mode === 'semantic' || mode === 'hybrid') ? await this.semanticSearch(q, query, limit) : [];
+    const semanticRes =
+      q && (mode === 'semantic' || mode === 'hybrid')
+        ? await this.semanticSearch(q, query, limit)
+        : { hits: [], degraded: false };
+    if (semanticRes.degraded) degraded.push('semantic');
+    const semanticHits = semanticRes.hits;
 
     if (mode === 'keyword' || !q) {
-      return { mode: 'keyword', query: q, total: keywordHits.length, durationMs: Date.now() - t0, results: keywordHits };
+      return { mode: 'keyword', query: q, total: keywordHits.length, durationMs: Date.now() - t0, degraded, results: keywordHits };
     }
     if (mode === 'semantic') {
-      return { mode: 'semantic', query: q, total: semanticHits.length, durationMs: Date.now() - t0, results: semanticHits };
+      return { mode: 'semantic', query: q, total: semanticHits.length, durationMs: Date.now() - t0, degraded, results: semanticHits };
     }
 
     // Reciprocal Rank Fusion (RRF) for hybrid mode
@@ -189,7 +194,7 @@ export class SearchService {
       .slice(0, limit)
       .map((entry) => ({ ...entry.item, score: Number(entry.score.toFixed(4)) }));
 
-    return { mode: 'hybrid', query: q, total: merged.length, durationMs: Date.now() - t0, results: merged };
+    return { mode: 'hybrid', query: q, total: merged.length, durationMs: Date.now() - t0, degraded, results: merged };
   }
 
   private escapeLike(val: string): string {
@@ -260,7 +265,7 @@ export class SearchService {
     q: string,
     filters: SearchQuery,
     limit: number,
-  ): Promise<Array<Record<string, unknown>>> {
+  ): Promise<{ hits: Array<Record<string, unknown>>; degraded: boolean }> {
     const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
     const qdrantUrl = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
     const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
@@ -268,20 +273,22 @@ export class SearchService {
     try {
       const embResp = await fetch(`${pyUrl}/embed`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ texts: [q] }),
+        headers: this.processingHeaders(),
+        body: JSON.stringify({ texts: [q], input_type: 'query' }),
+        signal: AbortSignal.timeout(10_000),
       });
-      if (!embResp.ok) return [];
+      if (!embResp.ok) return { hits: [], degraded: true };
       const embData = (await embResp.json()) as { vectors: number[][] };
       const vector = embData.vectors[0];
-      if (!vector) return [];
+      if (!vector) return { hits: [], degraded: false };
 
       const qResp = await fetch(`${qdrantUrl}/collections/${col}/points/search`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: this.qdrantHeaders(),
         body: JSON.stringify({ vector, limit: limit * 2, with_payload: true }),
+        signal: AbortSignal.timeout(10_000),
       });
-      if (!qResp.ok) return [];
+      if (!qResp.ok) return { hits: [], degraded: true };
       const qData = (await qResp.json()) as {
         result: Array<{ score: number; payload?: { document_id?: string; page_no?: number; text?: string } }>;
       };
@@ -299,7 +306,7 @@ export class SearchService {
         }
       }
       const docIds = Array.from(docScores.keys());
-      if (docIds.length === 0) return [];
+      if (docIds.length === 0) return { hits: [], degraded: false };
 
       const where: string[] = ['d.id = ANY($1::uuid[])'];
       const params: unknown[] = [docIds];
@@ -334,7 +341,7 @@ export class SearchService {
         params,
       );
 
-      return rows.rows
+      const hits = rows.rows
         .map((row) => {
           const hit = docScores.get(String(row.document_id));
           return {
@@ -346,9 +353,10 @@ export class SearchService {
         })
         .sort((a, b) => b.score - a.score)
         .slice(0, limit);
+      return { hits, degraded: false };
     } catch (err) {
-      this.logger.warn(`Semantic search fallback: ${(err as Error).message}`, 'SearchService');
-      return [];
+      this.logger.warn(`Semantic search degraded: ${(err as Error).message}`, 'SearchService');
+      return { hits: [], degraded: true };
     }
   }
 }

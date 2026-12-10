@@ -166,6 +166,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
         ) from exc
 
     verified, unverified = verify_and_normalize_extraction(raw_contract, req.text)
+    was_truncated = len(req.text) > 32000 and provider_used != "heuristic"
     duration_ms = int((time.perf_counter() - t0) * 1000)
     logger.info(
         "Extracted invoice",
@@ -185,6 +186,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
         model_used=model_used,
         extraction=verified,
         unverified_fields=unverified,
+        truncated=was_truncated,
         duration_ms=duration_ms,
     )
 
