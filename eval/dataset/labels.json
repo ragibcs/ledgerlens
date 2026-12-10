@@ -2,6 +2,7 @@
   {
     "filename": "clean_00_INV-2100.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -19,6 +20,7 @@
   {
     "filename": "clean_01_INV-2101.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -36,6 +38,7 @@
   {
     "filename": "clean_02_INV-2102.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -53,6 +56,7 @@
   {
     "filename": "clean_03_INV-2103.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -70,6 +74,7 @@
   {
     "filename": "clean_04_INV-2104.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -87,6 +92,7 @@
   {
     "filename": "clean_05_INV-2105.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -104,6 +110,7 @@
   {
     "filename": "clean_06_INV-2106.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -121,6 +128,7 @@
   {
     "filename": "clean_07_INV-2107.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -138,6 +146,7 @@
   {
     "filename": "clean_08_INV-2108.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -155,6 +164,7 @@
   {
     "filename": "clean_09_INV-2109.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -172,6 +182,7 @@
   {
     "filename": "clean_10_INV-2110.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -189,6 +200,7 @@
   {
     "filename": "clean_11_INV-2111.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -206,6 +218,7 @@
   {
     "filename": "clean_12_INV-2112.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -223,6 +236,7 @@
   {
     "filename": "clean_13_INV-2113.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -240,6 +254,7 @@
   {
     "filename": "clean_14_INV-2114.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -257,6 +272,7 @@
   {
     "filename": "clean_15_INV-2115.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -274,6 +290,7 @@
   {
     "filename": "clean_16_INV-2116.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -291,6 +308,7 @@
   {
     "filename": "clean_17_INV-2117.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -308,6 +326,7 @@
   {
     "filename": "clean_18_INV-2118.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -325,6 +344,7 @@
   {
     "filename": "clean_19_INV-2119.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -342,6 +362,7 @@
   {
     "filename": "clean_20_INV-2120.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -359,6 +380,7 @@
   {
     "filename": "clean_21_INV-2121.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -376,6 +398,7 @@
   {
     "filename": "clean_22_INV-2122.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -393,6 +416,7 @@
   {
     "filename": "clean_23_INV-2123.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -410,6 +434,7 @@
   {
     "filename": "clean_24_INV-2124.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -427,6 +452,7 @@
   {
     "filename": "clean_25_INV-2125.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -444,6 +470,7 @@
   {
     "filename": "clean_26_INV-2126.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -461,6 +488,7 @@
   {
     "filename": "clean_27_INV-2127.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -478,6 +506,7 @@
   {
     "filename": "clean_28_INV-2128.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -495,6 +524,7 @@
   {
     "filename": "clean_29_INV-2129.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -512,6 +542,7 @@
   {
     "filename": "clean_30_INV-2130.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -529,6 +560,7 @@
   {
     "filename": "clean_31_INV-2131.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -546,6 +578,7 @@
   {
     "filename": "clean_32_INV-2132.pdf",
     "category": "clean_pdf",
+    "template": 2,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -563,6 +596,7 @@
   {
     "filename": "clean_33_INV-2133.pdf",
     "category": "clean_pdf",
+    "template": 0,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -580,6 +614,7 @@
   {
     "filename": "clean_34_INV-2134.pdf",
     "category": "clean_pdf",
+    "template": 1,
     "expected_class": "invoice",
     "expected_error_codes": [],
     "truth": {
@@ -592,6 +627,261 @@
       "total": "10395.0000",
       "currency": "GBP",
       "line_count": 4
+    }
+  },
+  {
+    "filename": "scan_00_SCN-4100.png",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4100",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_01_SCN-4101.jpg",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4101",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_02_SCN-4102.tiff",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4102",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_03_SCN-4103.png",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4103",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_04_SCN-4104.jpg",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4104",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_05_SCN-4105.tiff",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4105",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "HORIZON PACKAGING GMBH",
+      "customer_name": "Northwind Traders",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_06_SCN-4106.png",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4106",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_07_SCN-4107.jpg",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4107",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_08_SCN-4108.tiff",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4108",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_09_SCN-4109.png",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4109",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_10_SCN-4110.jpg",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4110",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Northwind Traders",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_11_SCN-4111.tiff",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4111",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "HORIZON PACKAGING GMBH",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_12_SCN-4112.png",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4112",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_13_SCN-4113.jpg",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4113",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "scan_14_SCN-4114.tiff",
+    "category": "scanned_image",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "SCN-4114",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "1200.0000",
+      "tax": "60.0000",
+      "total": "1260.0000",
+      "currency": "USD",
+      "line_count": 1
     }
   },
   {
@@ -709,14 +999,49 @@
     "truth": null
   },
   {
-    "filename": "sheet_03.xlsx",
+    "filename": "sheet_03.csv",
     "category": "spreadsheet",
     "expected_class": "spreadsheet",
     "expected_error_codes": [],
     "truth": null
   },
   {
-    "filename": "sheet_04.xlsx",
+    "filename": "sheet_04.csv",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_05.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_06.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_07.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_08.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_09.xlsx",
     "category": "spreadsheet",
     "expected_class": "spreadsheet",
     "expected_error_codes": [],
