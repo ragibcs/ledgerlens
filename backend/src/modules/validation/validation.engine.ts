@@ -1,0 +1,296 @@
+import Decimal from 'decimal.js';
+import {
+  ExtractionInput,
+  ValidationContext,
+  ValidationIssueItem,
+  ValidationResult,
+} from './validation.types';
+
+export const ISO_4217_CURRENCIES = new Set([
+  'USD', 'EUR', 'GBP', 'BDT', 'INR', 'CAD', 'AUD', 'JPY', 'CNY', 'CHF',
+  'SGD', 'AED', 'SAR', 'SEK', 'NOK', 'DKK', 'NZD', 'HKD', 'MYR', 'THB',
+  'PHP', 'IDR', 'KRW', 'BRL', 'MXN', 'ZAR', 'PLN', 'TRY', 'CZK', 'ILS',
+]);
+
+function parseDecimalStrict(raw: string | null | undefined): Decimal | null {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  try {
+    const d = new Decimal(trimmed);
+    if (!d.isFinite()) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+function isValidIsoDate(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
+/**
+ * Pure, exact-Decimal invoice validation engine.
+ * Implements all 11 required validation codes from agent.md.
+ */
+export function runValidationEngine(
+  extraction: ExtractionInput,
+  ctx: ValidationContext,
+): ValidationResult {
+  const issues: ValidationIssueItem[] = [];
+  const tolerance = new Decimal(ctx.tolerance || '0.01');
+  const minConf = ctx.lowConfidenceThreshold ?? 0.75;
+
+  // 1. Required fields (MISSING_FIELD)
+  const requiredFields: Array<{ key: keyof ExtractionInput; label: string }> = [
+    { key: 'invoice_number', label: 'Invoice number' },
+    { key: 'invoice_date', label: 'Invoice date' },
+    { key: 'supplier_name', label: 'Supplier name' },
+    { key: 'total', label: 'Total amount' },
+    { key: 'currency', label: 'Currency' },
+  ];
+
+  for (const { key, label } of requiredFields) {
+    const field = extraction[key] as { value: string | null; confidence: number };
+    if (!field?.value || !String(field.value).trim()) {
+      issues.push({
+        code: 'MISSING_FIELD',
+        severity: 'error',
+        field: key,
+        message: `${label} is missing and must be reviewed.`,
+        details: {},
+      });
+    }
+  }
+
+  // 2. Date format (INVALID_DATE)
+  if (extraction.invoice_date?.value && !isValidIsoDate(extraction.invoice_date.value)) {
+    issues.push({
+      code: 'INVALID_DATE',
+      severity: 'error',
+      field: 'invoice_date',
+      message: `Invoice date '${extraction.invoice_date.value}' is not a valid calendar date.`,
+      details: { value: extraction.invoice_date.value },
+    });
+  }
+
+  // 3. Currency ISO 4217 (INVALID_CURRENCY)
+  if (
+    extraction.currency?.value &&
+    !ISO_4217_CURRENCIES.has(extraction.currency.value.trim().toUpperCase())
+  ) {
+    issues.push({
+      code: 'INVALID_CURRENCY',
+      severity: 'error',
+      field: 'currency',
+      message: `Currency '${extraction.currency.value}' is not a supported ISO 4217 code.`,
+      details: { value: extraction.currency.value },
+    });
+  }
+
+  // 4. Numeric parsing & non-negative total (INVALID_NUMBER)
+  const subtotalDec = parseDecimalStrict(extraction.subtotal?.value);
+  const taxDec = parseDecimalStrict(extraction.tax?.value);
+  const totalDec = parseDecimalStrict(extraction.total?.value);
+
+  for (const [name, raw, parsed] of [
+    ['subtotal', extraction.subtotal?.value, subtotalDec],
+    ['tax', extraction.tax?.value, taxDec],
+    ['total', extraction.total?.value, totalDec],
+  ] as const) {
+    if (raw !== null && raw !== undefined && String(raw).trim() !== '' && parsed === null) {
+      issues.push({
+        code: 'INVALID_NUMBER',
+        severity: 'error',
+        field: name,
+        message: `Field '${name}' has non-numeric value '${raw}'.`,
+        details: { value: raw },
+      });
+    }
+  }
+
+  if (totalDec !== null && totalDec.isNegative()) {
+    issues.push({
+      code: 'INVALID_NUMBER',
+      severity: 'error',
+      field: 'total',
+      message: `Invoice total cannot be negative (${totalDec.toFixed(2)}).`,
+      details: { value: totalDec.toFixed(4) },
+    });
+  }
+
+  // 5. Line item arithmetic: qty * unit_price = amount (LINE_TOTAL_MISMATCH)
+  let lineSum = new Decimal(0);
+  let validLineAmounts = 0;
+
+  (extraction.line_items || []).forEach((item, idx) => {
+    const qty = parseDecimalStrict(item.quantity);
+    const unit = parseDecimalStrict(item.unit_price);
+    const amt = parseDecimalStrict(item.amount);
+
+    if (amt !== null) {
+      lineSum = lineSum.plus(amt);
+      validLineAmounts += 1;
+    }
+
+    if (qty !== null && unit !== null && amt !== null) {
+      const expected = qty.times(unit);
+      const diff = expected.minus(amt).abs();
+      if (diff.gt(tolerance)) {
+        issues.push({
+          code: 'LINE_TOTAL_MISMATCH',
+          severity: 'error',
+          field: `line_items[${idx}].amount`,
+          message: `Line ${idx + 1} (${item.description || 'item'}): ${qty.toFixed(2)} × ${unit.toFixed(2)} = ${expected.toFixed(2)}, but extracted ${amt.toFixed(2)}.`,
+          details: {
+            line_index: idx,
+            expected: expected.toFixed(4),
+            actual: amt.toFixed(4),
+            difference: diff.toFixed(4),
+          },
+        });
+      }
+    }
+  });
+
+  // 6. Subtotal arithmetic: sum(line_items) = subtotal (SUBTOTAL_MISMATCH)
+  if (validLineAmounts > 0 && subtotalDec !== null) {
+    const diff = lineSum.minus(subtotalDec).abs();
+    if (diff.gt(tolerance)) {
+      issues.push({
+        code: 'SUBTOTAL_MISMATCH',
+        severity: 'error',
+        field: 'subtotal',
+        message: `Sum of line items is ${lineSum.toFixed(2)}, but subtotal is ${subtotalDec.toFixed(2)} (diff ${diff.toFixed(2)}).`,
+        details: {
+          line_sum: lineSum.toFixed(4),
+          subtotal: subtotalDec.toFixed(4),
+          difference: diff.toFixed(4),
+        },
+      });
+    }
+  }
+
+  // 7. Total arithmetic: subtotal + tax = total (TOTAL_MISMATCH)
+  if (subtotalDec !== null && totalDec !== null) {
+    const effectiveTax = taxDec ?? new Decimal(0);
+    const expectedTotal = subtotalDec.plus(effectiveTax);
+    const diff = expectedTotal.minus(totalDec).abs();
+    if (diff.gt(tolerance)) {
+      issues.push({
+        code: 'TOTAL_MISMATCH',
+        severity: 'error',
+        field: 'total',
+        message: `Subtotal (${subtotalDec.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}, but total is ${totalDec.toFixed(2)} (off by ${diff.toFixed(2)}).`,
+        details: {
+          expected_total: expectedTotal.toFixed(4),
+          actual_total: totalDec.toFixed(4),
+          difference: diff.toFixed(4),
+        },
+      });
+    }
+  }
+
+  // 8. Duplicate file hash (DUPLICATE_FILE)
+  if (ctx.duplicateFileIds && ctx.duplicateFileIds.length > 0) {
+    issues.push({
+      code: 'DUPLICATE_FILE',
+      severity: 'warning',
+      field: 'document',
+      message: `Identical file (SHA-256) was already uploaded (${ctx.duplicateFileIds.length} match).`,
+      details: { matching_document_ids: ctx.duplicateFileIds },
+    });
+  }
+
+  // 9. Duplicate invoice (supplier + invoice_no + total) (DUPLICATE_INVOICE)
+  if (ctx.duplicateInvoiceIds && ctx.duplicateInvoiceIds.length > 0) {
+    issues.push({
+      code: 'DUPLICATE_INVOICE',
+      severity: 'error',
+      field: 'invoice_number',
+      message: `Duplicate invoice detected with same supplier, invoice number, and total.`,
+      details: { matching_extraction_ids: ctx.duplicateInvoiceIds },
+    });
+  }
+
+  // 10. Cross-document verification (PDF <-> PDF, PDF <-> Excel/CSV) (CROSS_DOC_MISMATCH)
+  if (ctx.crossDocMatches && ctx.crossDocMatches.length > 0) {
+    for (const ref of ctx.crossDocMatches) {
+      const refTotal = parseDecimalStrict(ref.total);
+      const totalConflict =
+        refTotal !== null && totalDec !== null && refTotal.minus(totalDec).abs().gt(tolerance);
+      const supplierConflict =
+        Boolean(ref.supplier && extraction.supplier_name?.value) &&
+        ref.supplier!.trim().toLowerCase() !== extraction.supplier_name.value!.trim().toLowerCase();
+
+      if (totalConflict || supplierConflict) {
+        issues.push({
+          code: 'CROSS_DOC_MISMATCH',
+          severity: 'error',
+          field: totalConflict ? 'total' : 'supplier_name',
+          message: `Cross-document conflict with ${ref.filename} (${ref.sourceType}) for invoice ${ref.invoiceNo}.`,
+          details: {
+            reference_document_id: ref.documentId,
+            reference_filename: ref.filename,
+            reference_total: ref.total,
+            reference_supplier: ref.supplier,
+            actual_total: totalDec?.toFixed(4) ?? null,
+            actual_supplier: extraction.supplier_name?.value ?? null,
+          },
+        });
+      }
+    }
+  }
+
+  // 11. Low confidence check (LOW_CONFIDENCE)
+  const confFields: Array<{ key: keyof ExtractionInput; field: { value: string | null; confidence: number } }> = [
+    { key: 'invoice_number', field: extraction.invoice_number },
+    { key: 'invoice_date', field: extraction.invoice_date },
+    { key: 'supplier_name', field: extraction.supplier_name },
+    { key: 'customer_name', field: extraction.customer_name },
+    { key: 'subtotal', field: extraction.subtotal },
+    { key: 'tax', field: extraction.tax },
+    { key: 'total', field: extraction.total },
+    { key: 'currency', field: extraction.currency },
+  ];
+
+  const confScores: number[] = [];
+  let hasLowConfidence = false;
+
+  for (const { key, field } of confFields) {
+    if (field?.value !== null && field?.value !== undefined && String(field.value).trim() !== '') {
+      const c = Number(field.confidence ?? 0);
+      confScores.push(c);
+      if (c < minConf) {
+        hasLowConfidence = true;
+        issues.push({
+          code: 'LOW_CONFIDENCE',
+          severity: 'warning',
+          field: key,
+          message: `Field '${key}' has low extraction confidence (${Math.round(c * 100)}%).`,
+          details: { confidence: c, threshold: minConf },
+        });
+      }
+    }
+  }
+
+  const overallConfidence =
+    confScores.length > 0
+      ? Number((confScores.reduce((a, b) => a + b, 0) / confScores.length).toFixed(4))
+      : 0;
+
+  const hasError = issues.some((i) => i.severity === 'error');
+  const needsReview = hasError || hasLowConfidence || overallConfidence < minConf;
+
+  return { issues, needsReview, overallConfidence };
+}
