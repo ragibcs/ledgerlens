@@ -12,7 +12,11 @@ from PIL import Image, ImageSequence, UnidentifiedImageError
 from app.config import get_settings
 from app.schemas import ParsedPage, ParseResponse
 from app.services.magic import detect_mime_from_bytes
-from app.services.ocr import run_ocr
+from app.services.ocr import OcrResult, run_ocr
+
+# Bounded in-memory pre-OCR page-image hash cache (avoids re-OCRing identical scanned pages)
+_OCR_IMAGE_CACHE: dict[str, OcrResult] = {}
+_OCR_CACHE_MAX = 2048
 
 
 class DocumentParseError(ValueError):
@@ -21,6 +25,39 @@ class DocumentParseError(ValueError):
 
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def _sha256_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _cached_ocr(img: Image.Image, lang: str, key_bytes: bytes | None = None) -> tuple[OcrResult, str]:
+    img_hash = _sha256_bytes(key_bytes if key_bytes is not None else img.tobytes())
+    cached = _OCR_IMAGE_CACHE.get(img_hash)
+    if cached is not None:
+        return cached, img_hash
+    res = run_ocr(img, lang=lang)
+    if len(_OCR_IMAGE_CACHE) >= _OCR_CACHE_MAX:
+        _OCR_IMAGE_CACHE.pop(next(iter(_OCR_IMAGE_CACHE)))
+    _OCR_IMAGE_CACHE[img_hash] = res
+    return res, img_hash
+
+
+def inspect_document_bytes(data: bytes, filename: str = "") -> dict[str, Any]:
+    """Fast header-only inspection returning mime, page_count, and encryption status without full OCR."""
+    mime = detect_mime_from_bytes(data, filename)
+    if mime == "application/pdf":
+        try:
+            doc = fitz.open(stream=data, filetype="pdf")
+        except Exception as exc:
+            raise DocumentParseError(f"Corrupted or unreadable PDF: {exc}") from exc
+        try:
+            if doc.is_encrypted:
+                raise DocumentParseError("PDF is password-protected and cannot be processed.")
+            return {"detected_mime": mime, "page_count": doc.page_count, "encrypted": False}
+        finally:
+            doc.close()
+    return {"detected_mime": mime, "page_count": 1, "encrypted": False}
 
 
 def parse_pdf(
@@ -67,16 +104,16 @@ def parse_pdf(
                     )
                 )
             else:
-                # Render only this page into memory for OCR (never whole PDF)
+                # Render only this page into memory for OCR (never whole PDF), with pre-OCR image hash cache
                 pix = page.get_pixmap(dpi=settings.ocr_dpi)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                ocr_res = run_ocr(img, lang=settings.ocr_language)
+                ocr_res, img_hash = _cached_ocr(img, lang=settings.ocr_language, key_bytes=bytes(pix.samples))
                 combined_text = ocr_res.text if len(ocr_res.text) > len(raw_text) else raw_text
                 scanned_pages += 1
                 pages.append(
                     ParsedPage(
                         page_no=pno,
-                        page_hash=_sha256_text(combined_text or f"empty-page-{pno}"),
+                        page_hash=img_hash,
                         text=combined_text,
                         ocr_used=True,
                         ocr_confidence=ocr_res.confidence,
