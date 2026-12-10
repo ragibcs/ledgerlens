@@ -142,9 +142,29 @@ def _is_grounded(value: str, source_snippet: str | None, full_text: str, is_mone
     return _token_in_text(value, full_text, min_len=2)
 
 
+def calibrate_confidence(
+    base_conf: float,
+    grounded: bool,
+    ocr_conf: float = 1.0,
+    math_consistent: bool = True,
+) -> float:
+    """
+    LL-G06: Calibrate final field confidence from extractor score, grounding verification,
+    OCR confidence, and arithmetic cross-check agreement.
+    """
+    if not grounded:
+        return 0.0
+    score = max(0.0, min(1.0, float(base_conf)))
+    score *= max(0.25, min(1.0, float(ocr_conf)))
+    if not math_consistent:
+        score = min(score, 0.58)
+    return round(score, 4)
+
+
 def verify_and_normalize_extraction(
     contract: ExtractionContract,
     source_text: str,
+    ocr_confidence: float = 1.0,
 ) -> tuple[ExtractionContract, list[str]]:
     """
     Enforce agent.md Hard Rules #1 & #2 (LL-G01 & LL-G02):
