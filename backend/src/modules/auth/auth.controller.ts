@@ -1,8 +1,19 @@
-import { Body, Controller, ForbiddenException, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpException,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { ChangePasswordDto, LoginDto, RegisterDto } from './auth.dto';
 import { AllowPasswordChangeRequired, JwtAuthGuard, Roles, RolesGuard } from './auth.guards';
 import { AuthService } from './auth.service';
@@ -15,22 +26,52 @@ export class AuthController {
     private readonly config: ConfigService,
   ) {}
 
-  private setSessionCookie(res: Response, token: string): void {
+  private setSessionCookies(res: Response, accessToken: string, refreshToken?: string): void {
     const isProd = this.config.get<string>('nodeEnv') === 'production';
-    res.cookie('ll_session', token, {
+    const sameSite = isProd ? 'strict' : 'lax';
+    res.cookie('ll_session', accessToken, {
       httpOnly: true,
       secure: isProd,
-      sameSite: isProd ? 'strict' : 'lax',
+      sameSite,
       path: '/',
-      maxAge: 12 * 60 * 60 * 1000,
+      maxAge: 15 * 60 * 1000, // 15 minutes (LL-N06)
     });
+    if (refreshToken) {
+      res.cookie('ll_refresh', refreshToken, {
+        httpOnly: true,
+        secure: isProd,
+        sameSite,
+        path: '/api/v1/auth/refresh',
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days rotating refresh token
+      });
+    }
   }
 
   @Post('login')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const result = await this.authService.login(dto);
-    this.setSessionCookie(res, result.accessToken);
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    try {
+      const clientIp = req.ip || (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || 'unknown';
+      const result = await this.authService.login(dto, clientIp);
+      this.setSessionCookies(res, result.accessToken, result.refreshToken);
+      return { user: result.user };
+    } catch (err) {
+      if (err instanceof HttpException && err.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+        const body = err.getResponse() as { retryAfterSeconds?: number };
+        if (body?.retryAfterSeconds) {
+          res.setHeader('Retry-After', String(body.retryAfterSeconds));
+        }
+      }
+      throw err;
+    }
+  }
+
+  @Post('refresh')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const refreshToken = req.cookies?.ll_refresh as string | undefined;
+    const result = await this.authService.refresh(refreshToken);
+    this.setSessionCookies(res, result.accessToken, result.refreshToken);
     return { user: result.user };
   }
 
@@ -41,6 +82,7 @@ export class AuthController {
   async logout(@Req() req: { user: { id: string } }, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.logout(req.user.id);
     res.clearCookie('ll_session', { path: '/' });
+    res.clearCookie('ll_refresh', { path: '/api/v1/auth/refresh' });
     return result;
   }
 
@@ -54,7 +96,7 @@ export class AuthController {
       });
     }
     const result = await this.authService.register(dto);
-    this.setSessionCookie(res, result.accessToken);
+    this.setSessionCookies(res, result.accessToken, result.refreshToken);
     return { user: result.user };
   }
 
