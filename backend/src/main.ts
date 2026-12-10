@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { StructuredLogger } from './common/logger/structured-logger.service';
+import { createCsrfOriginMiddleware } from './common/middleware/csrf-origin.middleware';
 
 async function bootstrap() {
   const logger = new StructuredLogger();
@@ -27,11 +28,19 @@ async function bootstrap() {
     next();
   });
 
+  const trustProxy = process.env.TRUST_PROXY;
+  if (trustProxy) {
+    const httpAdapter = app.getHttpAdapter().getInstance();
+    httpAdapter.set('trust proxy', trustProxy === 'true' ? 1 : Number(trustProxy) || trustProxy);
+  }
+
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
+  const corsOrigins = config.get<string[]>('corsOrigins') || ['http://localhost:3000'];
+  app.use(createCsrfOriginMiddleware(corsOrigins));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.enableCors({
-    origin: config.get<string[]>('corsOrigins') || ['http://localhost:3000'],
+    origin: corsOrigins,
     credentials: true,
   });
 
