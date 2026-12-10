@@ -12,10 +12,32 @@ import {
   Min,
   MinLength,
   ValidateNested,
+  ValidationOptions,
+  registerDecorator,
 } from 'class-validator';
+import { isValidIsoDate } from '../validation/validation.engine';
 
 const DECIMAL_STR_RE = /^-?\d{1,14}(?:\.\d{1,4})?$/;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function IsValidCalendarDate(validationOptions?: ValidationOptions) {
+  return function (object: object, propertyName: string) {
+    registerDecorator({
+      name: 'isValidCalendarDate',
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(value: unknown) {
+          if (value === null || value === undefined) return true;
+          return typeof value === 'string' && isValidIsoDate(value);
+        },
+        defaultMessage() {
+          return 'invoice_date must be a valid ISO calendar date (YYYY-MM-DD)';
+        },
+      },
+    });
+  };
+}
 
 export class LineItemPatchDto {
   @ApiPropertyOptional()
@@ -53,7 +75,7 @@ export class PatchExtractionDto {
   @ApiPropertyOptional({ example: '2026-11-14' })
   @IsOptional()
   @IsString()
-  @Matches(ISO_DATE_RE, { message: 'invoice_date must be ISO YYYY-MM-DD' })
+  @IsValidCalendarDate()
   invoice_date?: string | null;
 
   @ApiPropertyOptional()
