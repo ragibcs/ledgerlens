@@ -1,13 +1,17 @@
-# Ledgerlight — Production-Readiness Improvement Plan
+# Ledgerlight v3.0.0 — Production-Readiness Plan for Antigravity
 
-> **Audience:** an autonomous coding agent (Google Antigravity or any equivalent).
-> **Replaces:** the existing `improvement.md` in the repo, which claims "all 23 gaps resolved". That claim is false (see §2). Overwrite that file with this one.
-> **Review date:** 2026-12-10 · **Reviewed:** `ledgerlight-v1.0.0` (backend NestJS, processing FastAPI, frontend Next.js 15, compose, eval).
+> **Audience:** an autonomous coding agent (Google Antigravity or equivalent).
+> **Replaces:** the `improvement.md` currently in the repo. That file marks every task `[x]` and its release gate is still open. This file keeps only what was verified, plus the bugs found in this review.
+> **Reviewed:** `ledgerlight-v3.0.0.zip` on 2026-12-10.
 
-Evidence tags used below:
-- **[RAN]** I executed it and observed the result.
-- **[CODE]** Read directly in the source (file named).
-- **[NOT VERIFIED]** I did not check it. The UI was **not** rendered in a browser and no pixel comparison against `docs/design/*.dc.html` was done.
+**Evidence tags**
+- **[RAN]**: I executed it and saw the result (build, tests, live API call, browser).
+- **[CODE]**: read in the source (file named).
+- **[NOT TESTED]**: not exercised in this review. The agent must test it before trusting it.
+
+**How this review was done.** I installed all three packages from their lockfiles and ran build, lint, tests and audits. I booted the stack locally: Postgres 16, Redis 7, the FastAPI service (heuristic provider only), the NestJS API with worker, and the Next.js production build. I then drove it with curl and headless Chromium at 1440×900 and 390×844, with axe-core (WCAG 2.2 AA) on every route.
+
+**Not tested here:** Docker builds and `docker-compose.prod.yml` (no Docker daemon in my sandbox), Qdrant and semantic search, SSE, real LLM providers, a 300-page PDF, search ranking at volume.
 
 ---
 
@@ -15,116 +19,128 @@ Evidence tags used below:
 
 ```text
 You are a senior staff engineer taking the repository "Ledgerlight" (AI invoice
-intelligence: NestJS API + BullMQ workers, Python FastAPI processing service,
-Next.js frontend, Postgres, Redis, Qdrant) from prototype to PRODUCTION-READY.
+intelligence: NestJS API + BullMQ worker, Python FastAPI processing service,
+Next.js 15 frontend, Postgres 16, Redis, Qdrant) from "feature-complete
+prototype" to PRODUCTION-READY.
 
-SOURCES OF TRUTH — read fully before touching code, in this order:
-  1. agent.md            (hard rules, output contract, validation codes)
-  2. improvement.md      (this plan: findings, tasks, acceptance criteria)
-  3. plan.md, docs/architecture.md, docs/design/README.md
+READ FIRST, IN THIS ORDER
+  1. agent.md        (hard rules, output contract, validation codes)
+  2. improvement.md  (this file: verified findings, tasks, acceptance criteria)
+  3. plan.md, docs/architecture.md, SECURITY.md, ops/runbook.md
+
+CONTEXT YOU MUST NOT IGNORE
+  The repo already contains many real fixes (migrations with advisory lock,
+  httpOnly cookie sessions, strict PATCH DTOs, approval guard, optimistic
+  concurrency, prod compose with no published data ports, non-root Dockerfiles).
+  DO NOT redo them. Section 2 lists what is verified-good so you can skip it.
+  Section 4 lists what is still broken. Previous plans claimed everything was
+  done; treat every "[x]" in the repo as unproven until a test or command
+  output proves it.
 
 OPERATING PROTOCOL
-  - Work phase by phase (Phase 0 → 8) in the order given. Do not start a phase
-    until the previous phase's exit gate passes.
-  - Produce an Implementation Plan artifact first. Then, per task ID:
-      a) write a FAILING test that reproduces the problem,
-      b) implement the smallest correct fix,
-      c) run the full checks for every package you touched,
-      d) commit with a conventional commit ("fix(validation): LL-D05 ..."),
-      e) tick the task in the Progress Tracker at the bottom of improvement.md
-         ONLY if its acceptance criteria are demonstrably met.
-  - Never claim a task is done from reading code. Done = test or command output.
-  - If a finding turns out to be wrong or already fixed, say so with evidence and
-    move on; do not invent work.
+  - Start with an Implementation Plan artifact, then work phase by phase
+    (Phase 0 -> 7). A phase starts only when the previous phase's exit gate is
+    green.
+  - For every task ID: (a) write a FAILING test or reproduction first,
+    (b) make the smallest correct fix, (c) run the verification commands for
+    every package you touched, (d) commit as "fix(<area>): LL-N01 <summary>",
+    (e) tick the Progress Tracker (section 7) ONLY with command output as proof.
+  - "Done" means a test or command output you can show. Reading the code is
+    never proof.
+  - If a finding is wrong or already fixed, say so with evidence and move on.
+    Do not invent work. Do not delete or weaken tests to make a suite pass.
+  - Verify each fix against the RUNNING system (section 6 gives local boot
+    steps), not only unit tests. Several bugs here passed unit tests and only
+    show up live.
 
-NON-NEGOTIABLE RULES (from agent.md, restated)
+NON-NEGOTIABLE RULES (from agent.md)
   - Never invent extracted values. Money is never a float (Decimal / NUMERIC /
-    decimal.js; strings in the UI, never Number()/parseFloat).
-  - No secrets or default credentials in the repo or UI. Parameterized SQL only.
-  - Every request input is validated by a DTO/pipe. Failed jobs stay reprocessable.
-  - Corrections are audited (old, new, user, time). Never report fake metrics —
-    all numbers in README/eval must come from a real run.
-  - Do not change the stack. You MAY add the pre-approved dependencies listed in
-    §3. For any other new dependency, stop and ask.
+    decimal.js; strings in the UI).
+  - No secrets or default credentials in the repo. Parameterized SQL only.
+  - Every request input is validated by a DTO or pipe. Failed jobs stay
+    reprocessable. Corrections are audited.
+  - Never report fake metrics: every number in README or eval/report.md must
+    come from a real run, generated by CI.
+  - Keep the architecture and stack. New dependencies are allowed only from the
+    pre-approved list in section 3. For anything else, stop and ask.
 
-VERIFICATION COMMANDS (must all be green before a phase gate)
+VERIFICATION COMMANDS (all green before any phase gate)
   backend:    cd backend && npm ci && npm run lint && npm test && npm run build
+              && node dist/main.js   # entrypoint must exist (see LL-N01)
   processing: cd processing && pip install -r requirements.txt -r requirements-dev.txt
               && ruff check . && ruff format --check . && pytest -q
   frontend:   cd frontend && npm ci && npm run lint && npm run build
-  system:     docker compose build && docker compose up -d && npm run test:e2e
-  UI check:   use the browser agent at 1440x900 and 390x844; attach screenshots
-              of Upload, Documents, Review, Search, Jobs to your walkthrough.
+  system:     docker compose build && docker compose -f docker-compose.yml
+              -f docker-compose.prod.yml up -d && npm run test:e2e
+  live API:   the curl probes in section 6 (login, upload, reprocess, PATCH,
+              approve) must pass with INTERNAL_API_TOKEN SET.
+  UI:         browser agent at 1440x900 and 390x844 on every route, plus axe
+              (0 serious/critical). Attach screenshots to the walkthrough.
 
-PARALLEL LANES (Agent Manager) — assign file ownership to avoid merge conflicts
-  Lane A  Data & validation   : backend/migrations, validation/, extraction/, documents/
-  Lane B  Security            : auth/, main.ts, compose/Docker, CI security jobs
-  Lane C  Pipeline & scale    : jobs/, search/, processing/
-  Lane D  Frontend & a11y     : frontend/
-  Lane E  QA, CI/CD, docs     : tests, .github/, eval/, README, docs/
-  Phase 0 is done by one agent, serially, before lanes start.
+PARALLEL LANES (Agent Manager), with file ownership to avoid conflicts
+  Phase 0 is done serially by ONE agent before lanes start.
+  Lane A  Data & pipeline : backend/src/modules/{jobs,documents,extraction,validation},
+                            backend/migrations, processing/
+  Lane B  Security & auth : backend/src/modules/auth, main.ts, compose/Docker, CI security jobs
+  Lane C  Frontend & a11y : frontend/
+  Lane D  QA, CI, docs    : tests, .github/, eval/, README, docs/
 
 REPORT after each phase: what changed, commands run with pass/fail counts,
 remaining risks, and anything you chose NOT to do and why.
-STOP and ask the human only for: new dependencies outside §3, license changes,
-destructive migrations on existing data, anything that needs real API keys.
+STOP and ask the human only for: dependencies outside section 3, license
+changes, destructive migrations on existing data, anything needing real API
+keys or vendor model-ID decisions.
 ```
 
 ---
 
-## 1. Verified baseline (what actually ran)
+## 1. Verified baseline (what I actually ran)
 
 | Check | Result |
 |---|---|
-| Backend `tsc --noEmit` | **Clean** [RAN] |
-| Backend `jest` | **14/14 pass** [RAN] |
-| Backend coverage | **39% statements, 23% branches** overall. DB-touching services: documents 11.9%, extraction 8.7%, jobs 12.3%, search 6.3%, validation.service 27% [RAN] |
-| Backend `npm audit --omit=dev` | **11 vulnerabilities (7 high, 4 moderate)** incl. `multer` 1.x (4 DoS advisories), `@nestjs/*`, `body-parser`, `lodash`, `js-yaml`, `qs` [RAN] |
-| Frontend `npm ci` | **FAILS** — `package-lock.json` is out of sync (`@playwright/test` missing from lock). The frontend Dockerfile runs `npm ci`, so **`docker compose up --build` cannot build the frontend** [RAN] |
-| Frontend after `npm install` | `tsc` clean, `next build` OK (8 routes) [RAN] |
-| Frontend `npm audit` | `next` moderate, `postcss` high [RAN] |
-| Python `ruff` / `pytest` | Clean / **21/21 pass** [RAN] |
-| ESLint / Prettier / black config | **None exists in any package**, although `agent.md` mandates them. `npm run lint` is just `tsc --noEmit` [RAN] |
-| CI (`.github/`), `.dockerignore` | **Absent** (all three services) [RAN] |
-| Unused settings | `OCR_MAX_WORKERS` is defined but never used [RAN: grep] |
-
-Empirical bug confirmations (run against the real code):
-
-| Probe | Observed |
-|---|---|
-| `normalize_date_str("03/04/2025")` | → `2025-03-04` silently (US order), no ambiguity flag |
-| Semicolon-delimited CSV `a;b;c` | Accepted by magic-byte check, then parsed by pandas as **one column** |
-| Currency `XYZ` with bogus source `"whatever"` | **Kept**, not flagged unverified |
-| `total=100.00` with unrelated snippet `"Invoice INV-77"` | **Accepted as grounded** |
-| `invoice_number="7"` | Accepted (1-char substring match) |
-| Hallucinated line item (`Imaginary widget 5×999`) | **Kept**; line items are never grounded |
-| `decimal.js` `new Decimal('0x1F')`, `'0b101'`, `'1_000'` | Parse as 31, 5, 1000 — the validator's "strict" parser accepts them |
+| `npm ci` backend / frontend, `pip install` | All three succeed from lockfiles (the old lockfile bug is fixed) [RAN] |
+| Backend `tsc` build, `jest` | Build clean. **12 suites, 41/41 pass** [RAN] |
+| Backend coverage | **45% statements, 29% branches.** Service layer is still thin: documents 20.6%, extraction 8.1%, jobs 18.6%, search 32.2%, validation.service 27.3%, auth.service 25%. `main.ts` and `worker.ts` 0% [RAN] |
+| Backend `npm audit --omit=dev` | **0 vulnerabilities** [RAN] |
+| Frontend `tsc`, `next build` | Clean, 9 routes + middleware [RAN] |
+| Frontend `npm audit --omit=dev` | **1 high, 1 moderate**: `postcss <=8.5.22` pulled in by `next`. `npm audit` offers only `next@16.5.1` (breaking) [RAN] |
+| Processing `ruff check` | Clean [RAN] |
+| Processing `ruff format --check` | **Fails: 10 files would be reformatted.** CI hides it with `\|\| true` [RAN][CODE] |
+| Processing `pytest` | **32/32 pass** (README says 29) [RAN] |
+| "Lint" in backend and frontend | Both are just `tsc --noEmit`. No ESLint, no Prettier anywhere, although `agent.md` mandates them [CODE] |
+| Python deps | Still unpinned (`fastapi>=0.115.0` and so on), no lock or hashes [CODE] |
+| CI | No e2e job, no compose smoke test, no `pip-audit`, no image scan; `npm audit` gate is `--audit-level=critical`, so the frontend's high finding passes [CODE] |
+| Playwright e2e | **2 tests**, navigation and headings only. No upload, review, edit or approve flow [CODE] |
 
 ---
 
-## 2. Reality check on the previous `improvement.md` and README
+## 2. Verified good — do NOT redo (skip these)
 
-- **P0-1 is not resolved.** `flowProducer`, `pageQueue`, `pageWorker` and `processPageBatch` in `jobs.service.ts` are still never invoked [CODE]. Large PDFs are parsed by a *serial* loop that re-reads the whole file (`readFileSync`) and re-uploads the **entire PDF for every 10-page batch** (1000 pages = 100 full uploads), holding all pages in RAM.
-- **P3-2 is overstated.** `backend/test/api.e2e-spec.ts` mocks `DatabaseService` entirely [CODE]; it is not an integration test.
-- **Playwright "E2E"** (`frontend/e2e/ledgerlight.spec.ts`) only checks that headings render; it never uploads, reviews, edits, or approves [CODE].
-- **README inconsistencies:** header says "60-document benchmark", body says 80; README reports avg/p95 `64.32/336.15 ms`, `eval/report.md` reports `71.28/398.69 ms` [CODE]. "Zero-Hallucination Grounding" is not true (§G-01). Scanned-image OCR is reported as `0/15` because Tesseract was not installed on the author's host, so that metric says nothing.
-- **Eval is circular:** the 100% per-field result is for 35 synthetic PDFs from 3 templates the heuristic regexes were written for, seeded with `random.Random(42)` [CODE].
-- **License:** `PolyForm Noncommercial 1.0.0` forbids commercial use. If this will run in a business, the owner must decide on relicensing. The agent must not change the license; it must flag it (task LL-E02).
+- Versioned SQL migrations (001–005) with `schema_migrations` and an advisory lock; all applied cleanly on boot [RAN].
+- Session in an httpOnly cookie, no `?token=` extractor, no JWT in `localStorage`; Next middleware redirects server-side [RAN][CODE].
+- Login does a constant-time compare; password change is forced for the seeded admin in the UI [RAN].
+- Processing service rejects calls without `X-Internal-Token` with 401 when the token is set; `/metrics` returns 401 anonymously [RAN].
+- Bad UUID returns a clean 400 envelope with a request id; 500s no longer leak driver text [RAN].
+- PATCH extraction: `"1,200.50"` is rejected with 400; a stale `expectedVersion` returns 409 `VERSION_CONFLICT`; only the changed field is audited (old → new) [RAN].
+- Approval with an open `TOTAL_MISMATCH` and no acknowledgement returns `UNRESOLVED_ERRORS` [RAN].
+- One `is_current` extraction per segment; reprocessing worked on all five sample docs [RAN].
+- Search returns `degraded: ["semantic"]` when Qdrant is down [RAN].
+- Prod compose resets published ports; Dockerfiles use non-root users, tini and healthchecks [CODE].
+- `error.tsx`, `loading.tsx`, `not-found.tsx` exist; the design is faithful at both sizes (screenshots reviewed, section 5).
 
 ---
 
 ## 3. Rules for the agent
 
-1. Preserve the architecture: Next.js → NestJS (+BullMQ/Redis) → FastAPI → Postgres/Qdrant.
-2. **Pre-approved new dependencies** (agent.md says "ask before adding"; this list is the answer):
-   - Backend: `node-pg-migrate`, `@nestjs/terminus`, `cookie-parser`, `argon2`, `prom-client`, `@opentelemetry/*`, `@nest-lab/throttler-storage-redis`, `testcontainers`, `@testcontainers/postgresql`, `fast-check`, `eslint` + `typescript-eslint`, `prettier`, `multer@2`.
-   - Processing: `prometheus-client`, `pip-tools` (or `uv`), `hypothesis`, `pytest-cov`, `mypy`, `pycountry` (or a shared currency JSON), `defusedxml`.
-   - Frontend: `@tanstack/react-query`, `zod`, `openapi-typescript`, `eslint-config-next`, `eslint-plugin-jsx-a11y`, `@axe-core/playwright`, `prettier`.
-   - Repo: `husky`, `commitlint`, GitHub Actions, Renovate/Dependabot config.
-3. Add a new validation code only if truly needed, and then update `agent.md`, the SQL `CHECK`, the TS type, the UI, and the tests together. Prefer reusing existing codes.
-4. One task = one commit (or small PR). Commit message starts with the task ID.
-5. Do not delete tests to make a suite pass. Do not weaken validation to make a test pass.
-6. Keep `docs/schema.sql` only as a generated artifact of the migrations, or delete it (LL-B04).
+1. Preserve the architecture: Next.js → NestJS (BullMQ/Redis) → FastAPI → Postgres/Qdrant.
+2. **Pre-approved new dependencies**
+   - Backend: `eslint`, `typescript-eslint`, `prettier`, `argon2`, `@nest-lab/throttler-storage-redis`, `testcontainers`, `@testcontainers/postgresql`, `undici` (timeouts and retries).
+   - Processing: `pip-tools` or `uv`, `pip-audit`, `mypy`, `hypothesis`, `pytest-cov`.
+   - Frontend: `eslint`, `eslint-config-next`, `eslint-plugin-jsx-a11y`, `prettier`, `@axe-core/playwright`, `@tanstack/react-query`, `zod`, `openapi-typescript`.
+   - Repo: `husky`, `commitlint`; CI actions for Trivy and Renovate or Dependabot.
+3. A new validation code needs `agent.md`, the SQL `CHECK`, the TS type, the UI and tests changed together. Prefer existing codes.
+4. One task = one commit. The message starts with the task ID.
+5. Do not change the license. Flag it (LL-N17).
 
 ---
 
@@ -132,328 +148,217 @@ Empirical bug confirmations (run against the real code):
 
 Severity: **P0** blocks production · **P1** serious · **P2** should fix · **P3** polish.
 
-### PHASE 0 — Make it build, boot, and tell the truth
+### PHASE 0 — Make the production image run and the pipeline work (serial, one agent)
 
-**LL-B01 (P0) Frontend lockfile out of sync → Docker build fails.** [RAN]
-- Fix: regenerate `frontend/package-lock.json` with `npm install`; commit. Add CI step `npm ci` for all three packages.
-- Accept: `docker compose build frontend` succeeds from a clean clone.
+**LL-N01 (P0) The backend image cannot start.** [RAN][CODE]
+- `tsconfig.json` includes `test/**`, so `tsc` emits `dist/src/main.js` and `dist/test/...`. The Dockerfile runs `node dist/main.js`; `package.json` `start` and `start:worker` do the same. I had to start it as `node dist/src/main.js`. The Dockerfile also copies `iso4217.json` to `dist/modules/validation/`, which is the wrong path for the same reason.
+- Fix: add `tsconfig.build.json` (`rootDir: src`, exclude `test`) and build with it, so output is `dist/main.js`; fix the JSON copy (or enable `resolveJsonModule` and import it); update the `worker` entrypoint and compose command to match.
+- Accept: `docker build` then `docker run` reaches `/api/v1/health/live` 200; CI step starts the built image.
 
-**LL-B02 (P0) Fake status shown in UI.** [CODE]
-- `AppShell.tsx` renders the literal text `"{workerCount} workers online · 0 stalled"` with `workerCount = 4` default and `queueHealthy = true` default; role falls back to `"Finance ops"`. Backend `getQueueStats()` returns hard-coded `healthy: true` and `workers = concurrency config`.
-- Fix: derive from BullMQ (`queue.getWorkers()`, stalled/failed counts, Redis ping); show "unknown" when unavailable. Remove fabricated defaults.
-- Accept: stop the worker container → UI shows "degraded" within 15 s; unit test for `getQueueStats`.
+**LL-N02 (P0) With `INTERNAL_API_TOKEN` set, every upload fails.** [RAN]
+- Prod compose requires the token, and the FastAPI service enforces it. The API sends it only on `/inspect`, `/embed` and `/health`. These calls omit it: `/parse` (`jobs.service.ts` ~L428 `processPageBatch`, ~L490 fan-out batches, ~L539 single-document path), `/segment` (~L750) and `/extract` (~L762). Observed: all five sample docs ended `failed` with `Parse failed (401)`, and the processing log shows `/parse 401` while `/inspect` is 200.
+- Fix: one typed `ProcessingClient` that owns base URL, `X-Internal-Token`, `X-Request-Id`, per-call timeout (`AbortSignal.timeout`), status check and typed errors; remove every raw `fetch` to processing from `jobs.service.ts` and `search.service.ts`.
+- Accept: a test boots a fake processing server that returns 401 unless the token is present; upload → `needs_review` or `completed` with the token enabled. Add the same live check to CI.
 
-**LL-B03 (P0) Default credentials baked into the UI and seed.** [CODE]
-- `login/page.tsx` pre-fills `admin@ledgerlight.local` / `ChangeMe123!`; `DatabaseService.seedDefaultAdmin()` seeds that account in every environment.
-- Fix: remove pre-fill; in production refuse to boot if the seed password is the default or unset; add `users.must_change_password` and force change on first login.
-- Accept: `NODE_ENV=production` with default seed password exits non-zero with a clear message.
+**LL-N03 (P0) An invalid calendar date crashes the pipeline (and PATCH).** [RAN]
+- `processing/app/services/verifier.py` `normalize_date_str` returns the **raw string** when no format matches. OCR of `scan_01_SCN-4101.jpg` produced `"2026-13-70"`; Postgres rejected it: `date/time field value out of range`. The document ended `failed` after retries (the retry was pointless, the error is permanent). The PATCH DTO only checks the shape `^\d{4}-\d{2}-\d{2}$`, so `PATCH {"invoice_date":"2026-13-70"}` returns **500**.
+- Fix: parse and verify the calendar date in Python (null the field, keep raw text as the source, flag low confidence) and in the DTO (custom validator using real date parsing). Never pass an unvalidated date string to a `DATE` column. Classify DB data errors (class 22xxx) as permanent: `UnrecoverableError`, no retries.
+- Accept: regression tests for `2026-13-70`, `2025-02-30`, `0000-00-00`; the scan sample reaches `needs_review` with `INVALID_DATE`, not `failed`; PATCH returns 400.
 
-**LL-B04 (P0) No real migrations; DB errors swallowed.** [CODE]
-- `ensureSchema()` re-executes the whole `001_initial.sql` on every boot (only `IF NOT EXISTS`, so no schema can ever evolve), and any init error is caught and logged as a *warning* — the API then boots without a schema. `docs/schema.sql` is a second, mounted copy (identical today, will drift).
-- Fix: adopt `node-pg-migrate` with a `schema_migrations` table and a Postgres advisory lock for multi-replica start; **fail fast** in production if migrations or the DB are unavailable; remove the `docker-entrypoint-initdb.d` mount; generate or delete `docs/schema.sql`.
-- Accept: two API replicas start simultaneously and apply migrations once; a new migration `002` applies cleanly on an existing DB.
+**LL-N04 (P0) Large-PDF fan-out is still not implemented as designed.** [CODE]
+- `pageQueue`, `pageWorker`, `flowProducer` and `processPageBatch` exist but are never used (no `flowProducer.add`). The "fan-out" is an in-process `Promise.all` in waves of 4 inside one job. It reads the entire file (`readFileSync`) and **re-uploads the whole PDF for every 10-page batch**; page-level resume exists (good), but parallelism and memory are bounded only by that one process.
+- Fix (pick one, state which): (a) implement real BullMQ `FlowProducer` parent/child jobs where children read the file by storage key, call `/parse` for a page range through `ProcessingClient`, and upsert pages; or (b) delete the dead code and document the in-process design honestly. Recommended: (a). Either way, stop re-uploading the full file per batch (add a `/parse` mode that reads from the shared storage path, or a `page_range` stream).
+- Accept: a generated 300-page PDF processes; killing the worker mid-run and restarting does **not** re-OCR finished pages (assert via `document_pages` row timestamps or a call counter); peak RSS is recorded in the test.
 
-**LL-B05 (P1) Health endpoints lie and `/metrics` is public.** [CODE]
-- `/health` reports `status: 'ok'` unless Postgres is down (Redis, Qdrant, processing ignored) and lists configured LLM providers to anonymous callers. `/metrics` has no guard.
-- Fix: split `/health/live` and `/health/ready` (`@nestjs/terminus`: DB, Redis, processing, Qdrant); protect `/metrics` (internal network or token); Prometheus format (LL-T04).
-- Accept: stopping Redis makes `/health/ready` return 503.
+**LL-N05 (P1) Forced password change is not enforced by the API.** [RAN]
+- Login returns `mustChangePassword: true`, and the UI gates on it, but with that flag set `POST /documents` (upload) still succeeded with the same cookie.
+- Fix: a guard that allows only `/auth/me`, `/auth/change-password` and `/auth/logout` while the flag is true; 403 `PASSWORD_CHANGE_REQUIRED` elsewhere.
+- Accept: API test proves a flagged session cannot upload or read documents.
 
-**Phase 0 exit gate:** clean clone → `cp .env.example .env && docker compose up --build` reaches healthy on all services; all verification commands green.
-
----
-
-### PHASE 1 — Data integrity (finance-critical)
-
-**LL-D01 (P0) Reprocess / retry creates duplicate extractions and breaks readers.** [CODE]
-- `processDocument` inserts a **new** `extractions` row on every run and never supersedes the old ones. Consequences:
-  1. `validation.service.ts` duplicate-invoice query excludes only the current `extraction.id`, so an earlier extraction of the **same document** triggers `DUPLICATE_INVOICE` against itself after any reprocess or retry.
-  2. `listDocuments`, `search`, and `getByDocumentId` pick `ORDER BY version DESC`; a human-edited row (`version=2`) outranks a fresh reprocess row (`version=1`), so the UI shows stale data.
-  3. `approveDocument` updates **all** rows of the document.
-- Fix: add `is_current boolean` (+ partial unique index on `(document_id, segment_index) WHERE is_current`) or an append-only `extraction_versions` table; all readers use the current row; PATCH creates a new version row instead of `version = version + 1` in place; duplicate checks consider only current rows of non-rejected, *other* documents. On reprocess, keep correction history and offer "preserve human-reviewed fields".
-- Accept: test "process → edit → reprocess → process again" yields exactly one current row per segment, no self-duplicate issue, the UI shows the newest run, corrections history intact.
-
-**LL-D02 (P0) Pipeline is not atomic; enqueue races.** [CODE]
-- Extraction row, line items (one query each, no transaction), and validation are separate writes. The `index` stage (Qdrant/embedding) is inside the same job: an indexing outage makes the **whole** document fail after 3 retries even though extraction succeeded.
-- `enqueueDocument` calls `queue.add` *before* `UPDATE documents SET status='queued'`; a fast worker can set `processing` first and the late update flips it back to `queued`.
-- Fix: persist extraction + line items + validation in one transaction; make indexing a separate, retryable stage that sets `index_status` and never fails the document; write status first (or use an outbox) and use conditional updates (`WHERE status <> 'processing'`).
-- Accept: kill Qdrant → document still reaches `needs_review/completed` with `index_status='failed'` and a retry action; race test with a stub worker.
-
-**LL-D03 (P0) PATCH silently destroys invalid input and launders confidence.** [CODE]
-- `safeNum/safeDate/safeCur` coerce unparseable input (e.g. `1,200.50`, `12/05/2025`, `usd `) to `NULL` while the audit row stores the raw string, so DB and audit disagree. DTO strings have no length/pattern limits and `line_items` is unbounded.
-- Every save sends **all** fields (frontend) and the backend sets `raw_json[field].confidence = 1.0` for every key present and re-inserts all line items with `confidence 1.0` — editing one field marks everything "human verified".
-- Fix: strict DTO patterns (`^-?\d{1,14}(\.\d{1,4})?$`, ISO date, ISO-4217), return **422** with per-field errors, never coerce silently; only touch fields whose value actually changed; keep original confidence/source for unchanged fields and line items; store `edited_by/edited_at`; cap `line_items` ≤ 500 and string lengths.
-- Accept: PATCH with `"1,200.50"` → 422; PATCH changing only `tax` leaves other confidences unchanged; audit row exists only for `tax`.
-
-**LL-D04 (P0) Approval has no guard rails.** [CODE]
-- `approveDocument` accepts any document state, resolves **all** validation issues (including `TOTAL_MISMATCH`) with no acknowledgement, writes no approval audit record, has no concurrency control (two reviewers edit/approve concurrently, last write wins), and `Reject` has a hard-coded reason in the UI.
-- Fix: central document **state machine** (`queued→processing→needs_review|completed→approved|rejected`, `failed→queued`) with tests; approve only from `needs_review|completed`; if unresolved `error` issues exist require `acknowledgedIssueIds[]` + reason; new `approvals` audit table; optimistic concurrency (`version`/`If-Match` → 409); optional four-eyes (`REQUIRE_SECOND_APPROVER=true`, approver ≠ editor/uploader); reject requires a reason; add `rejected` to `statusCounts`.
-- Accept: approving a doc with an open `TOTAL_MISMATCH` without acknowledgement → 409; concurrent PATCH with stale version → 409.
-
-**LL-D05 (P1) Validation engine gaps.** [CODE][RAN]
-- `parseDecimalStrict` uses `new Decimal(str)`, which accepts hex/binary/underscore forms [RAN]. Use a strict regex first.
-- Currency whitelist has only **30** codes in TS and the same 30 in Python (duplicated). Valid codes such as PKR, LKR, NPR, RUB, EGP, NGN, QAR, KWD are rejected as `INVALID_CURRENCY` *errors*. Use the full ISO 4217 list from one shared JSON consumed by both services.
-- Flat `0.01` tolerance regardless of currency minor units (JPY/KRW have 0 decimals; KWD/BHD have 3).
-- `TOTAL_MISMATCH` is skipped when `subtotal` is missing; add fallback `sum(lines) + tax ≈ total`. Add optional `discount`, `shipping`, `rounding` terms or a documented tolerance policy.
-- Negative totals are always `INVALID_NUMBER`; legitimate credit notes need a `document_subtype` (`invoice|credit_note`).
-- Dates: only calendar validity; add plausibility warnings (far-future date, due date before invoice date).
-- `LOW_CONFIDENCE` fires for optional `customer_name`, inflating review volume; restrict to required/high-impact fields.
-- Non-invoices: `/extract` returns an empty contract, the backend persists it and validation emits 5× `MISSING_FIELD` errors → noise in the review queue. Short-circuit to `document_class='non_invoice'`, status `completed` (or `skipped`), no issues.
-- Duplicate-invoice detection is race-prone (two concurrent identical uploads both pass) and matches `LOWER()` only. Use a normalized key (casefold, strip punctuation/legal suffixes) and a Postgres advisory lock on that key during validation.
-- Accept: property-based tests (fast-check) for money parsing; table-driven tests for each code above.
-
-**LL-D06 (P1) Spreadsheet import is lossy and unbounded.** [CODE][RAN]
-- Delimiter mismatch: magic-byte check accepts `;`/tab CSV but `pd.read_csv` assumes comma [RAN].
-- `mapSpreadsheetRowToExtraction` passes raw strings (`"$1,200.50"`) into `safeNum` (strict regex) → `NULL` → misleading `MISSING_FIELD`. Normalize with the shared money function.
-- A 100k-row sheet becomes 100k sequential inserts and one giant JSON response from `/parse`; rows with neither invoice no nor total are silently dropped.
-- Fix: `csv.Sniffer` + explicit delimiter, encoding detection; configurable column mapping; row cap (`MAX_SPREADSHEET_ROWS`) with a visible "truncated" notice; batch inserts; report dropped rows.
-- Accept: semicolon CSV and `"1.234,56"` EU-format fixtures import correctly; 50k-row file imports without exceeding memory budget.
-
-**LL-D07 (P1) Money handled as float in the UI.** [CODE]
-- `Number(doc.total).toLocaleString(...)` and `Number(iss.details.expected_total).toFixed(2)` convert NUMERIC strings to IEEE floats (violates `agent.md` rule 2).
-- Fix: format from the string (e.g. `Intl.NumberFormat().format(str)` with string input, or `decimal.js`); never `Number()` on money; ESLint rule/regex test to block `parseFloat|Number(` on money fields.
+**Phase 0 exit gate:** clean clone → `docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build` is healthy on every service **with `INTERNAL_API_TOKEN`, `JWT_SECRET`, `POSTGRES_PASSWORD`, etc. set**; upload one PDF, one scan and one CSV through the UI; all verification commands green.
 
 ---
 
-### PHASE 2 — Security
+### PHASE 1 — Security hardening
 
-**LL-S01 (P0) Token handling.** [CODE]
-- JWT is stored in `localStorage` (XSS-stealable, 12 h lifetime) and `JwtStrategy` accepts `?token=` on **every** endpoint; `getFileUrl()`/`getEventsUrl()` put the token in URLs (browser history, proxy/access logs, Referer).
-- Fix: httpOnly + Secure + SameSite=Strict cookie session (access ≤ 15 min + rotating refresh, server-side revocation), CSRF double-submit for state-changing calls; remove the query-token extractor; SSE via cookie (`withCredentials`) and the file viewer via same-origin cookie or a 60-s single-use signed URL; Next `middleware.ts` enforces auth **server-side** (today it is a client `useEffect` redirect).
-- Accept: no JWT in `localStorage` or any URL; replaying an old token after logout → 401.
+**LL-N06 (P1) Login lockout and session lifetime.** [RAN]
+- 8 consecutive bad logins for the same email all returned 401; no 429 or lockout. Session cookie lives **12 h** with no refresh or rotation. Passwords still use `bcryptjs` (cost 12 for changes; check the seed path).
+- Fix: per-email+IP progressive lockout with Redis throttler storage; access token ≤ 15 min with rotating refresh and server-side revocation (`token_version` already exists); consider `argon2id`; configure `trust proxy` by env.
+- Accept: tests for lockout (429 + `Retry-After`), refresh rotation, revoked-token replay → 401.
 
-**LL-S02 (P0) Internal services exposed and unauthenticated.** [CODE]
-- `docker-compose.yml` publishes Postgres 5432, Redis 6379, Qdrant 6333/6334 and the processing service 8000 to the host. Processing `/extract` and `/embed` have no auth — anyone reachable can spend your LLM API keys. Qdrant has no API key and stores 500-char text payloads.
-- Fix: add `docker-compose.prod.yml` with no host-published data/processing ports (`expose` only, private network); shared secret header `X-Internal-Token` verified by a FastAPI dependency; Redis `requirepass` + `maxmemory-policy noeviction`; Qdrant API key; compose uses `${JWT_SECRET:?}` and `${POSTGRES_PASSWORD:?}` (no inline defaults).
-- Accept: from the host, `curl :8000/extract` is refused; backend → processing works only with the token.
+**LL-N07 (P1) No CSRF / Origin check on cookie-authenticated writes.** [RAN]
+- A cookie-bearing POST with `Origin: http://evil.example` executed (logout, token revoked). In production the cookie is `SameSite=Strict`, which blocks browser cross-site sends, but outside prod it is `Lax`, and defense in depth is missing.
+- Fix: reject state-changing requests whose `Origin`/`Referer` is not in `CORS_ORIGINS`, or add a double-submit CSRF token; keep `SameSite=Strict` in prod.
+- Accept: foreign-origin POST → 403 in a test.
 
-**LL-S03 (P1) Authentication hardening.** [CODE]
-- Login does not run bcrypt when the user is missing (timing → account enumeration); `LoginDto`/`RegisterDto` use `MinLength(6)`; bcrypt cost 10; no lockout; `JwtStrategy.validate` trusts role claims for 12 h (a demoted/disabled user keeps access); no `users.is_active`; throttler keyed by IP only and `trust proxy` is not configured, so behind a proxy everyone shares one limit.
-- Fix: constant-time compare with a dummy hash; password policy (≥ 12 chars, breached-password check optional); argon2id (or bcrypt ≥ 12); progressive lockout per email+IP (Redis throttler storage); `is_active`, `token_version`, role re-check from DB (cached 60 s); `app.set('trust proxy', …)` via env; admin endpoints to list/disable/reset users.
-- Accept: tests for enumeration timing parity (within tolerance), lockout, disabled-user token rejection.
+**LL-N08 (P1) Processing `/health` is anonymous and lists provider configuration.** [RAN]
+- `GET :8000/health` returns the provider list and default models. Fix: return `{status}` only unless the internal token is present.
 
-**LL-S04 (P0) Dependency vulnerabilities.** [RAN]
-- Backend: 7 high / 4 moderate (multer 1.x is deprecated with 4 advisories). Frontend: `next`, `postcss`. Python deps are unpinned (`>=`) and `pytest`/`ruff` ship in the runtime image.
-- Fix: upgrade `@nestjs/*` to patched versions and `multer@2`; bump Next to the latest patched 15.x; lock Python deps with hashes (`pip-compile --generate-hashes` or `uv lock`), split `requirements-dev.txt`; CI jobs `npm audit --audit-level=high`, `pip-audit`, Trivy image scan; Renovate/Dependabot.
-- Accept: `npm audit --omit=dev` shows 0 high/critical on both packages; CI fails on new high CVEs.
-
-**LL-S05 (P1) Upload hardening.** [CODE]
-- CSV "magic" detection accepts **any** text whose first line contains `,`, `;` or tab (HTML/JS/SVG pass). No zip-bomb limits for XLSX, no decompression-bomb limit for images (`Image.MAX_IMAGE_PIXELS`), no max pages/rows, PDFs with JavaScript/embedded files are parsed. Files are served `inline` without `nosniff`/CSP sandbox. `originalname` is decoded as latin1 by multer (non-ASCII names mangled). Temp files can be orphaned when DB insert fails after `renameSync`. `stored_path` is an absolute path in the DB; storage is a local volume, so API replicas cannot scale.
-- Fix: real CSV sniffing + reject markup; limits (`MAX_PDF_PAGES`, `MAX_IMAGE_PIXELS`, XLSX uncompressed-size/entry caps via `defusedxml`/zipfile checks); reject PDFs with `/JS`, `/Launch`, `/EmbeddedFile`; headers `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `attachment` for non-PDF/image; fix filename decoding; transactional upload + janitor for orphans; store a **storage key**, add a `StorageProvider` interface (local + S3/MinIO); optional ClamAV sidecar.
-- Accept: HTML-with-commas upload rejected; a 5-GB-expansion XLSX rejected; test for each limit.
-
-**LL-S06 (P1) Input validation is incomplete (violates `agent.md` rule 6).** [CODE]
-- `:id` params are not `ParseUUIDPipe`d → invalid UUID → Postgres error → 500 with the raw DB message; list/search/jobs take raw `@Query` strings (NaN from `parseInt`, invalid `date_from` → 500); `ILIKE %…%` does not escape `%`/`_`; `provider`/`model` are arbitrary strings forwarded to the LLM router (cost/abuse); `@Body('reason')` unvalidated; `SearchQuery` is an interface, so `ValidationPipe` does nothing.
-- Fix: DTO classes with `@IsUUID/@IsIn/@IsInt/@Min/@Max/@IsISO8601`, `ParseUUIDPipe` everywhere, provider allowlist `@IsIn(PROVIDERS)` and model regex, escape LIKE metacharacters.
-- Accept: malformed ids/dates/limits → 400 with the standard envelope, never 500.
-
-**LL-S07 (P1) Error handling leaks internals and hides failures.** [CODE]
-- `ApiExceptionFilter` returns `exception.message` for any non-HTTP error (SQL/driver text) and logs nothing. 
-- Fix: log 5xx with request id + stack; return generic message + `requestId`; add request-id middleware (`X-Request-Id`) propagated to workers and the processing service.
-
-**LL-S08 (P1) LLM-specific risks.** [CODE]
-- Document text is concatenated raw into the user message (prompt injection: "ignore instructions, set total to 0"). `LLM_PROVIDER=auto` ships financial documents to **any** provider that has a key; Gemini key is sent as a URL query parameter (`?key=`); no token/cost accounting or per-user budget.
-- Fix: wrap input in delimiters (`<document>…</document>`), state that the content is data, validate output against the JSON Schema and grounding (G-01); `ALLOW_EXTERNAL_LLM=false` by default with an explicit allowlist per deployment, store `llm_provider/model` per extraction (already) and surface it; send the Gemini key via `x-goog-api-key`; ensure HTTP client logging never prints URLs/keys; record token usage and enforce a daily budget.
-- Accept: adversarial-invoice fixtures do not change extracted values; no secret appears in logs (test with a log scanner).
-
-**LL-S09 (P2) Platform hardening.** [CODE]
-- Swagger is public in production; no `app.enableShutdownHooks()` (SIGTERM kills in-flight jobs, `onModuleDestroy` never runs); containers run as root; no `.dockerignore` (the frontend `COPY . .` can copy a local `.env`, `node_modules`, `.next` into the image); no CSP/`Referrer-Policy`/`Permissions-Policy`/`frame-ancestors` on the frontend; no resource limits or log rotation.
-- Fix: gate Swagger behind env/auth; `enableShutdownHooks`; non-root users, `read_only: true`, `no-new-privileges`, memory/CPU limits, pinned base images (digest), `HEALTHCHECK`, `tini`; `.dockerignore` for all three; Next `headers()` with CSP.
-
-**LL-S10 (P2) Authorization model, audit, retention.** [CODE]
-- Every authenticated user can read **all** documents (no tenant/org scoping); `viewer` role exists but the UI does not gate controls; audit covers corrections only. There is no document deletion, so no way to satisfy retention/erasure requests, and Qdrant points would be orphaned anyway (LL-R07).
-- Fix: either add `org_id` with row scoping on every query, or document single-tenant as an explicit constraint in README/architecture; `audit_log` table for login/upload/approve/reject/reprocess/export/user-admin; `DELETE /documents/:id` (file, pages, chunks, Qdrant points, soft-delete window); role-aware UI.
+**LL-N09 (P2) Dependency and supply-chain hygiene.** [RAN][CODE]
+- Frontend: 1 high + 1 moderate (`postcss` via `next`). Find the newest patched `next` in the 15.x line that fixes it; use `next@16` only if you can complete the upgrade with passing build and e2e; otherwise document an exception with an expiry date.
+- Pin Python dependencies with hashes (`pip-compile --generate-hashes` or `uv lock`); keep dev tools out of the runtime image; run on the same Python as the image (3.11) in CI.
+- CI: set `npm audit --audit-level=high`, add `pip-audit` and a Trivy image scan; add Renovate or Dependabot for all three ecosystems (the `dependabot.yml` exists; verify it covers pip and docker).
+- Accept: CI fails on a deliberately added vulnerable dependency.
 
 ---
 
-### PHASE 3 — Pipeline reliability and scale
+### PHASE 2 — Data and pipeline quality
 
-**LL-R01 (P0) Implement real large-PDF fan-out/fan-in (or delete the dead code).** [CODE]
-- See §2. Decision for the agent: **implement it.**
-- Design: parent job inspects page count → creates child jobs per page-range via `FlowProducer`; children read the file from the shared storage key (no multipart re-upload), call `/parse` for their range, and write pages straight to `document_pages` (idempotent upsert on `(document_id, page_no, page_hash)`); parent aggregates via `getChildrenValues`, then segments/extracts. Page-level resume: skip ranges already stored. Bounded concurrency; progress events from children.
-- Accept: 300-page synthetic PDF processes with parallel children; killing a worker mid-run and resuming does **not** re-OCR finished pages; peak RSS stays under a documented bound (test records it).
+**LL-N10 (P1) Edited fields keep stale evidence and show inflated confidence.** [RAN]
+- After a reviewer changed `tax` 30 → 125, the screen showed `125.0000`, **100% confidence**, and the Source Pin still quoted `"30.00"` and highlighted `30.00` on the page.
+- Fix: for human-edited fields set `source = null` (or `source = "manual edit"`), `confidence = null` plus an `edited_by`/`edited_at` badge, and drop the pin; never show a quote that no longer matches the value.
+- Accept: e2e: edit a field → pin removed, "Edited by you" shown, audit row exists.
 
-**LL-R02 (P1) Split API and worker; graceful shutdown.** [CODE]
-- `JobsService.onModuleInit` creates the Queue **and** Worker inside the API process (`DISABLE_WORKERS` is the only switch), so workers cannot scale or restart independently.
-- Fix: `worker.ts` entrypoint using `NestFactory.createApplicationContext`; separate `worker` compose service (`deploy.replicas`); API only enqueues; `enableShutdownHooks()` + `worker.close()` drain with `terminationGracePeriod`.
+**LL-N11 (P2) Extraction history is overwritten in place.** [RAN]
+- After one PATCH the `extractions` table held a single row (`version 2`); version 1 is gone and only the `corrections` table preserves old values.
+- Fix: append-only `extraction_versions` (or keep superseded rows with `is_current = false`) so any prior version can be restored and diffed.
+- Accept: test "extract → edit → edit → restore v1" returns exact v1 values.
 
-**LL-R03 (P0) No timeouts; Qdrant responses unchecked.** [CODE]
-- Every backend `fetch` to processing/Qdrant has no timeout, so a hung service pins a worker slot. Qdrant `PUT` calls (collection create, upsert) never check `resp.ok` — failures are silent.
-- Fix: typed HTTP client with `AbortSignal.timeout` per stage, retries with jitter for idempotent calls, status checks that throw typed errors.
+**LL-N12 (P1) Retry policy.** [RAN]
+- The activity feed shows the permanent date error being retried ("pipeline · retrying"). Verify `UnrecoverableError` is used for: corrupt/encrypted files, unsupported type, DB data errors (class 22/23), LLM 400/401/403. Retry only timeouts, 408/429 and 5xx, honoring `Retry-After`.
+- Accept: table-driven test of error class → retry or fail-fast.
 
-**LL-R04 (P1) Retry semantics.** [CODE]
-- Permanent errors (password-protected, corrupted, unsupported, LLM 401/400) are retried 3× with backoff; retries multiply (tenacity 3 × provider chain × BullMQ 3); tenacity retries on every `httpx.HTTPError` including 4xx; no `Retry-After` handling; no circuit breaker.
-- Fix: use `UnrecoverableError` for permanent classes; retry only 408/429/5xx/timeouts; honor `Retry-After`; per-provider circuit breaker; a per-document deadline budget.
+**LL-N13 (P2) Verify the dashboard "Indexed / searchable" counter.** [NOT TESTED]
+- The overview shows `Indexed 3 · searchable` while Qdrant was down. Check that `pipeline.indexed` counts `index_status = 'indexed'` only; failed or pending must show separately and offer a re-index action.
+- Accept: with Qdrant stopped, the counter shows 0 indexed and N "index failed".
 
-**LL-R05 (P1) Processing service blocks its own event loop.** [CODE]
-- `/parse`, `/inspect` are `async def` but call CPU-bound synchronous PyMuPDF/OpenCV/Tesseract code, so `/health` stalls under load (compose then marks the container unhealthy). `await file.read()` loads whole uploads into memory with no size cap. The OCR cache is a process-local dict. Page rendering at 300 DPI has no pixel cap.
-- Fix: plain `def` endpoints (threadpool) or `ProcessPoolExecutor` sized by the existing-but-unused `OCR_MAX_WORKERS`; stream uploads to a temp file with a size limit; multiple uvicorn/gunicorn workers; cache keyed by image hash in Redis or on disk; cap render pixels.
-- Accept: `/health` p99 < 200 ms during a 20-page OCR load test.
-
-**LL-R06 (P1) Silent truncation and under-sized output.** [CODE]
-- All providers send `text[:32000]` — later invoices/line items in long documents are dropped with no flag. Anthropic `max_tokens: 2048` truncates JSON for long line-item tables, then the (identical) retry fails the same way.
-- Fix: chunk by segment/page window, merge line items across chunks, set an explicit `truncated` flag that forces `needs_review` (reuse `LOW_CONFIDENCE` with a clear message or add `INCOMPLETE_EXTRACTION` per rule §3.3); size `max_tokens` dynamically; fail fast with a clear code when output is cut.
-
-**LL-R07 (P1) Indexing correctness.** [CODE]
-- Chunks are inserted row by row without a transaction; embeddings for **all** chunks go in one request (a 1000-page PDF → one huge call); on reindex/reprocess, old Qdrant points are never deleted (ghost search hits); if `EMBEDDING_PROVIDER` changes, the collection dimension no longer matches and upserts fail silently.
-- Fix: batches of ≤ 64; multi-row insert in a transaction; delete points by `document_id` filter before upsert; collection name includes provider+dimension, with a re-index command; check every response.
-
-**LL-R08 (P2) Queue and Redis configuration.** [CODE]
-- `removeOnFail: 500`, no dead-letter view, default stalled/lock settings, no job priorities (a 1-page invoice waits behind a 1000-page PDF).
-- Fix: set `lockDuration`/`stalledInterval` > longest stage; priorities by page count; DLQ listing + "retry" in the Jobs screen; Redis `maxmemory-policy noeviction` (BullMQ requirement).
-
-**LL-R09 (P2) SSE robustness.** [CODE]
-- No heartbeat (idle proxies close the stream), no replay of events emitted before subscription, no per-user connection cap.
-- Fix: 15-s comment heartbeat, `Last-Event-ID` replay from `processing_events`, `X-Accel-Buffering: no`, connection cap per user.
+**LL-N14 (P1) Carry-over items from the old plan that I did not test.** [NOT TESTED]
+- Run and fix, with tests, anything still failing: grounding probes (value must be inside its snippet, ambiguous `$`, ungrounded line items), ambiguous locale dates (`03/04/2025`), semicolon CSV and `1.234,56`, `DISTINCT ON` search ranking, Qdrant filter push-down and ghost points, SSE heartbeat/replay, LLM prompt-injection fixtures, stale default model IDs (`claude-3-5-sonnet-latest`, `gpt-4o-mini`, `gemini-2.5-flash` still appear in config, compose and `.env.example`; **check each vendor's current model list before choosing defaults**, do not guess).
+- Accept: a short table in the PR listing each probe, command used, and result.
 
 ---
 
-### PHASE 4 — Extraction quality and grounding
+### PHASE 3 — Frontend, UX, accessibility
 
-**LL-G01 (P0) Grounding does not meet "never invent values" (agent.md rule 1).** [RAN]
-- Observed: (a) currency not in the 30-code list is kept **without** any grounding check; (b) a value is accepted if the *snippet* exists somewhere in the document even when the value is not in the snippet; (c) 1-character values pass substring matching; (d) money passes if that number appears **anywhere** in the document; (e) line items are never verified; (f) `$` → `USD` always, even for CAD/AUD/SGD documents.
-- Fix: require `value` ⊂ normalized `source` (money: compare normalized numbers *inside the snippet*), and the snippet must occur in the document; word-boundary and minimum-length rules for short tokens; label-proximity check (value near its label, e.g. "Total", "Invoice No"); ground each line item (row snippet present, amount present); ambiguous currency symbols → `null` + flag unless the document disambiguates; persist `unverified_fields` and show them in the UI; Hypothesis property tests with adversarial outputs.
-- Accept: the six probes in §1 are converted into regression tests and now **fail extraction acceptance** (value nulled / flagged).
+axe-core (WCAG 2.0/2.1/2.2 A+AA) results, all [RAN]:
 
-**LL-G02 (P1) Locale ambiguity.** [RAN]
-- `03/04/2025` → US order silently; `"1.234"` is read as 1.234 (could be 1,234 in EU style).
-- Fix: detect ambiguity (both day/month ≤ 12; ambiguous grouping) → keep the raw text, mark the field low-confidence with a reason, and show both candidates to the reviewer; configurable default (`DATE_ORDER_DEFAULT=DMY|MDY`) and per-supplier memory.
+| Route | Viewport | Violation |
+|---|---|---|
+| `/upload` | both | **critical** `select-name` (a `<select>` with no accessible name) |
+| `/search` | both | **critical** `label` ×2 (inputs without labels) |
+| `/documents/[id]` | 390 | **critical** `aria-required-children` (tab list markup) |
+| `/documents` | 1440 | serious `target-size` (control smaller than 24×24 CSS px) |
+| `/` | 390 | serious `scrollable-region-focusable` |
+| `/login`, `/jobs` | both | none |
 
-**LL-G03 (P1) Provider layer modernization.** [CODE]
-- Default model IDs (`claude-3-5-sonnet-latest`, `gemini-2.5-flash`, `text-embedding-004`) are stale or likely retired; hard-coded in three places (config, compose, `.env.example`). When every provider fails in `auto`, the router silently falls back to the **heuristic** extractor.
-- Fix: model IDs only in config; **verify current model IDs against each vendor's documentation** before choosing defaults; startup preflight against each provider's models endpoint; use native structured output (Anthropic forced `tool_use` with `input_schema`, OpenAI `json_schema` strict, Gemini `responseSchema`) instead of fence-stripping; prompt caching for the system prompt; reuse a pooled `httpx.AsyncClient`; heuristic fallback sets `llm_provider='heuristic'`, forces `needs_review`, increments a fallback metric and alerts.
+**LL-N15 (P1) Fix every violation above; then enforce it.**
+- Fix each rule, then add `@axe-core/playwright` to e2e for every route at both viewports, failing on serious/critical; add `eslint-plugin-jsx-a11y`.
+- Accept: axe reports 0 serious/critical on all routes at 1440 and 390.
 
-**LL-G04 (P1) Scanned documents and non-English invoices.** [CODE]
-- Tesseract is invoked with `--psm 6` for every page and `OCR_LANGUAGE=eng` only; the classifier is English keywords — non-English invoices are classified `non_invoice` and **skipped silently**. Source Pins are first-substring matches in plain text, not regions of the original page.
-- Fix: choose PSM adaptively (4/6/11), install and configure additional languages (e.g. `eng+ben` for Bengali), classifier fallback to an LLM or multilingual keyword sets; add an optional **vision path** (page image → vision-capable model) when OCR confidence is low or text is empty; store **word-level bounding boxes** (PyMuPDF `get_text("words")`, Tesseract `image_to_data`) and render real Source Pins on the page image.
-- Accept: Bengali and Arabic sample invoices are classified as invoices; a pin click highlights the correct region on the page.
+**LL-N16 (P1) Self-host fonts and make the API URL runtime-configurable.** [RAN][CODE]
+- `layout.tsx` loads Fraunces/Inter/JetBrains Mono from `fonts.googleapis.com` (confirmed live: 20 requests, console errors when blocked). That breaks air-gapped installs and CSP, and leaks viewer IPs.
+- `api.ts` defaults to the absolute `http://localhost:4000/api/v1` baked at build (`NEXT_PUBLIC_API_URL`), although `next.config.ts` already has a same-origin `/api/v1` rewrite that nothing uses. Cross-site cookies then depend on matching domains.
+- Fix: `next/font` (self-hosted); default `API_BASE` to the relative `/api/v1`; remove the build arg; set a real CSP in `next.config.ts` `headers()` (the current one lacks CSP).
+- Accept: no network request leaves the origin in the e2e run; one image works in any environment.
 
-**LL-G05 (P2) Embeddings and semantic search quality.** [CODE]
-- `multilingual-e5` requires `query:` vs `passage:` prefixes; `/embed` always applies `passage:`. `local_hash` embeddings are lexical, yet the UI calls the mode "Meaning".
-- Fix: add `input_type` to `/embed`; expose the active embedding provider in `/health` and show a badge in the UI when semantic search is lexical-only; make default self-hosted embedding a real multilingual model.
+**LL-N18 (P2) Copy and formatting polish.** [RAN]
+- Overview headline "1 invoice **want** a second look." (`page.tsx` ~L85: the plural verb is applied to the singular case). Use `want`/`wants` correctly.
+- Money inputs show 4-decimal storage precision (`600.0000`, `725.0000`) and `Number`-free formatting is good, but display per currency minor unit (2 for USD/EUR, 0 for JPY, 3 for KWD) while keeping the string exact.
+- Mobile review header: truncated filename `error_injecte…` and a wrapped "Approve and next" button; give the title its own row.
+- Accept: component tests for singular/plural and minor-unit formatting; visual snapshots at both viewports.
 
-**LL-G06 (P2) Confidence is not calibrated.** [CODE]
-- Heuristic confidences are constants (0.94, 0.92 …); LLM confidence is self-reported.
-- Fix: compute final confidence from grounding result, arithmetic cross-checks, OCR confidence and (optionally) agreement of two extractors; store components for transparency; calibrate on the labeled set (reliability curve in the eval report).
+**LL-N19 (P2) Pins are text-substring highlights, not page regions.** [CODE][RAN]
+- The review screen highlights the first matching substring in extracted text. Store word-level bounding boxes (PyMuPDF `get_text("words")`, Tesseract `image_to_data`) and draw pins on the rendered page; keep the text view as a fallback.
+- Accept: clicking a pin highlights the correct region on a scan with repeated numbers.
 
----
-
-### PHASE 5 — Search
-
-**LL-Q01 (P0) Keyword search returns the wrong documents.** [CODE]
-- `SELECT DISTINCT ON (d.id) … ORDER BY d.id, score DESC LIMIT n` orders by **UUID first**, so with more than `n` matches the result is the first `n` UUIDs, not the most relevant. The `LEFT JOIN chunks` also fans out every document × chunk.
-- Fix: pick the best chunk per document in a subquery/CTE, then outer `ORDER BY score DESC LIMIT n`; `ts_headline` for snippets; escape `ILIKE` metacharacters; config-driven text-search config (`simple` + trigram for multilingual); trigram indexes on `supplier`, `invoice_no`.
-- Accept: test with 200 matching docs asserting the top-ranked document is returned.
-
-**LL-Q02 (P1) Semantic search filters and failure modes.** [CODE]
-- Filters (supplier/date/needs_review) are applied **after** retrieving `limit*2` vectors → under-filled results; errors return `[]` silently.
-- Fix: store filterable payload in Qdrant (and update on edits) and push filters into the search call; return `degraded: ['semantic']` so the UI can say so.
-
-**LL-Q03 (P2) Evaluate retrieval.** Add a labeled query set and report nDCG@10 / recall@10 for keyword, semantic and hybrid in the eval report.
+**LL-N20 (P3) Data layer.** TanStack Query for caching/retry, Zod-validated responses, types generated from the OpenAPI spec (the hand-copied types in `api.ts` can drift), Reject/Approve confirmation modals with required reasons.
 
 ---
 
-### PHASE 6 — Frontend, UX, accessibility
+### PHASE 4 — Tests, CI, observability, docs
 
-**LL-U01 (P0) Review screen can lose or distort reviewer work.** [CODE]
-- `loadData()` resets `formState` and `lineItemsForm`; it runs on a 4-s poll while processing, on SSE `done`, and after every save — reviewer edits are overwritten. Save always sends every field and every line item (see LL-D03). `catch { setExtraction(null) }` turns real errors into a "not ready" state. Reject uses a fixed reason with no confirmation; Approve ignores unresolved errors. Pins use first-substring matching.
-- Fix: dirty-field tracking (never overwrite dirty inputs), diff-only PATCH, unsaved-changes guard, distinguish 404 vs 5xx/network with retry UI, Reject/Approve modals (reason, issue acknowledgements, versions → 409 handling), keyboard shortcuts (approve, next/prev), real bounding-box pins (LL-G04).
-- Accept: Playwright test — start editing a field while a poll fires; the typed value survives.
+**LL-N21 (P0) Real lint and format gates.** [RAN]
+- Replace the `tsc`-as-lint scripts with ESLint (+ typescript-eslint, `next`, jsx-a11y) and Prettier; `ruff format` for Python (update `agent.md`, which still says black); remove `|| true` from CI; run `ruff format` once and commit; add mypy; add husky + commitlint.
+- Accept: CI fails on a deliberate lint, format and type error in each package.
 
-**LL-U02 (P1) Auth UX.** [CODE]
-- Auth gate is a client-side `useEffect` redirect (protected UI flashes); role is shown from localStorage; `viewer` still sees Upload/Approve/Reprocess; a 401 hard-redirects and loses unsaved work.
-- Fix: Next `middleware.ts` + cookie session (LL-S01), role-aware controls, soft re-auth modal.
+**LL-N22 (P0) Tests that exercise real I/O.** [RAN]
+- Backend service-layer coverage is 8–33% for the modules that carry the business logic. Use Testcontainers (Postgres, Redis) for integration tests of `documents`, `extraction`, `jobs`, `auth`, `search`; a fake processing server (see LL-N02); contract tests against the FastAPI OpenAPI schema.
+- Playwright flows against the compose stack: login + forced password change → upload → process → review → edit → approve; reject; reprocess; failed job; mobile; axe.
+- Gates: backend service lines ≥ 80%, processing ≥ 85%, every task above ships its failing-first test.
 
-**LL-U03 (P1) Accessibility (target WCAG 2.2 AA).** [CODE]
-- `grep` finds **0** `aria-`/`role`/`htmlFor` in documents, jobs, search, upload and overview pages (login has 4); tabs are plain buttons; status is conveyed by colour; progress/banners are not live regions.
-- Fix: semantic table/tab markup (`role="tab"`, `aria-selected`, `aria-controls`), labelled inputs, keyboard-operable drag-and-drop upload, `role="status"/"alert"` live regions, visible focus rings, `prefers-reduced-motion`, contrast audit (muted text on paper; text on `#F6C945`), ≥ 44 px targets; `eslint-plugin-jsx-a11y` + `@axe-core/playwright` on every route at both viewports.
-- Accept: axe reports 0 serious/critical violations on all routes.
+**LL-N23 (P1) CI that proves the product starts.**
+- Add jobs: `docker compose -f … -f docker-compose.prod.yml up -d` smoke test (health, login, upload one sample), Playwright against the stack, `pip-audit`, Trivy, `npm audit --audit-level=high`; required status checks on `main`.
 
-**LL-U04 (P1) App robustness and performance.** [CODE]
-- No `error.tsx`, `global-error.tsx`, `not-found.tsx`, `loading.tsx`; fonts load from Google at runtime (privacy, air-gapped installs, CSP); `NEXT_PUBLIC_API_URL` is baked at build time (one image per environment); ad-hoc `setInterval` polling; hand-copied API types can drift from the backend.
-- Fix: add the error/loading boundaries; self-host fonts with `next/font`; same-origin `/api` reverse proxy (Next rewrite or edge proxy) so the image is environment-agnostic; TanStack Query (caching, retry/backoff, dedupe, SSE-driven invalidation); Zod-validated responses; generate types from the OpenAPI spec (`openapi-typescript`); virtualize long tables; locale-aware date formatting.
+**LL-N24 (P1) Documentation must match reality.** [RAN][CODE]
+- README test counts are stale (says 29 pytest / 33 jest; actual 32 / 41). Package `version` fields say `1.0.0` for a v3.0.0 release. Generate `eval/report.md` and the README metrics in CI so they cannot drift; run the eval in CI where Tesseract exists; report heuristic and at least one LLM provider separately; add held-out data the heuristics were not written against.
+- Update `agent.md` (stack, ruff format, token rules); add a threat model, ADRs for each decision above, and a restore drill in `ops/runbook.md`.
 
-**LL-U05 (P2) Design fidelity — verify, don't assume.** [NOT VERIFIED]
-- The older doc claims pixel parity with `docs/design/*.dc.html`. Use the browser agent to capture 1440×900 and 390×844 screenshots of each artboard and each live screen, list concrete deviations, fix them, and add Playwright visual snapshots.
+**LL-N25 (P1) Observability checks.** [NOT TESTED]
+- Verify request-id propagation API → worker → processing, Prometheus metrics, alert rules in `ops/alerts.yml` reference metrics that actually exist, and log redaction (tokens, invoice PII). Add a test that scans logs for secrets.
 
-**LL-U06 (P3) Productivity features (only after all above).**
-- Safe bulk-approve for clean docs (no errors, confidence ≥ configured threshold, not duplicate), export of approved data to CSV/XLSX/JSON with CSV-injection protection (prefix `'` for cells starting `= + - @`), saved filters, webhook on approval.
+**LL-N17 (P1) License — escalate, do not change.**
+- `PolyForm Noncommercial 1.0.0` forbids commercial use. If this will run in a business, the owner must decide. The agent writes the question in the PR description and in `SECURITY.md`, and leaves the license alone.
 
 ---
 
-### PHASE 7 — Testing, CI/CD, operations
+## 5. UI review summary (screenshots at 1440×900 and 390×844, all routes)
 
-**LL-T01 (P0) Real tests.** [RAN]
-- Raise coverage with tests that exercise real I/O: Testcontainers (Postgres, Redis, Qdrant) for backend integration; a fake processing server for pipeline tests; contract tests between backend and the FastAPI OpenAPI schema; property-based tests (fast-check, Hypothesis) for money, dates, grounding; Playwright flows: upload → process → review → edit → approve; reject; reprocess; failed job; mobile; axe.
-- Gates: backend service-layer lines ≥ 80 %, processing ≥ 85 %, all new tasks have a regression test. Each fix in Phases 1–5 must ship with the failing-first test described in its acceptance criteria.
-
-**LL-T02 (P0) Lint, format, CI.** [RAN]
-- `agent.md` mandates ESLint + Prettier (TS) and ruff + black (Python), conventional commits — none are configured. Add ESLint (typescript-eslint, `next`, jsx-a11y), Prettier, `ruff format` (replaces black; update `agent.md`), mypy, husky + commitlint.
-- GitHub Actions: lint/type/test/build per package, `npm ci` check, audits (npm, pip-audit, Trivy), Docker build, compose smoke test, Playwright against the compose stack, required status checks.
-
-**LL-T03 (P0) Production Docker/Compose.** [CODE]
-- Add `.dockerignore` ×3; non-root users; pinned images; `requirements.txt` (runtime) vs `requirements-dev.txt`; healthchecks everywhere; `docker-compose.prod.yml` (no published data ports, secrets from env/Docker secrets, resource limits, `restart`, log rotation); reverse proxy (Caddy/Traefik/nginx) with TLS and SSE-friendly settings; `NODE_ENV` defaults consistent between `.env.example` and compose.
-
-**LL-T04 (P1) Observability.** [CODE]
-- Today: JSON logs exist, but no request/trace ids across services and `/metrics` is ad-hoc JSON.
-- Add: request-id propagation backend → worker → processing; OpenTelemetry traces; Prometheus metrics (queue depth/latency, stage durations, LLM latency/tokens/cost/fallback rate, OCR confidence histogram, validation issue rates, review backlog age); Sentry or equivalent; log redaction (tokens, invoice PII at info level); alert rules (queue stalled, failure rate, heuristic-fallback rate, LLM 429 rate).
-
-**LL-T05 (P1) Data lifecycle and performance.** [CODE]
-- Backup/restore procedure for Postgres, Qdrant snapshots and the upload store, with a documented restore drill; retention config; `updated_at` triggers; statement timeouts and pool sizing (`max: 20` per replica); the dashboard summary runs six queries (two full list queries) on every poll — cache for a few seconds or maintain counters; `EXPLAIN` the list/search queries with realistic volume (≥ 100k docs) and add the needed indexes.
+- **What works:** the Ledgerlight design is consistent and polished: dark nav, paper-cream surfaces, serif headings, numbered yellow Source Pins, confidence bars, status chips; mobile uses a bottom tab bar and a Document/Fields/Issues segmented control. No horizontal scroll at either size on any route.
+- **Login:** inputs are no longer pre-filled; the forced "new password (at least 12 characters)" step appears inline. A "Register" link is shown ("Local dev? Create a reviewer account"); confirm registration is disabled or invite-only in production (**[NOT TESTED]**).
+- **Overview:** live pipeline strip, queue health ("1 worker online · 0 stalled") now reflects real queue stats. Issues: the grammar bug (LL-N18), the "Indexed" counter to verify (LL-N13).
+- **Review screen:** pins and fields align, issues tab and history work. Issues: stale pin after edit (LL-N10), 4-decimal money, truncated title on mobile (LL-N18).
+- **Accessibility:** see the table in Phase 3.
+- **Not done:** I did not do a pixel comparison against `docs/design/*.dc.html`. Do that with the browser agent and add Playwright visual snapshots.
 
 ---
 
-### PHASE 8 — Documentation and evaluation honesty
+## 6. Run it locally without Docker (to reproduce and verify)
 
-**LL-E01 (P1) Fix the evaluation.** [CODE]
-- Run the eval **inside Docker/CI** (Tesseract present) so OCR numbers are real; report heuristic and at least one LLM provider separately; add held-out data that the heuristics were not written against (public receipt/invoice datasets — check each license — plus a handful of real, anonymized invoices from the owner); report per-field precision/recall with confidence intervals, review-rate, validation catch-rate, retrieval metrics (LL-Q03), latency and cost per provider. `eval/report.md` is **generated by CI**, never hand-edited. README numbers must match it exactly.
+```bash
+# Postgres 16 + Redis 7 running locally; then:
+cd processing && INTERNAL_API_TOKEN=devtoken LLM_PROVIDER=heuristic \
+  python -m uvicorn app.main:app --port 8000 &
+cd backend && npm ci && npm run build   # after LL-N01, entrypoint is dist/main.js
+NODE_ENV=development DATABASE_URL=postgresql://USER:PW@127.0.0.1:5432/ledgerlight \
+  REDIS_HOST=127.0.0.1 PROCESSING_SERVICE_URL=http://127.0.0.1:8000 \
+  UPLOAD_DIR=/tmp/uploads JWT_SECRET=<32+ chars> INTERNAL_API_TOKEN=devtoken \
+  CORS_ORIGINS=http://localhost:3000 SEED_ADMIN_EMAIL=admin@ledgerlight.local \
+  SEED_ADMIN_PASSWORD='<strong>' node dist/main.js &
+cd frontend && npm ci && npm run build && BACKEND_INTERNAL_URL=http://127.0.0.1:4000 npx next start -p 3000 &
 
-**LL-E02 (P1) Docs and governance.**
-- Rewrite README claims to match reality (remove "zero-hallucination", fix 60/80, fix timings); update `agent.md` (current stack, new rules, ruff-format); add `SECURITY.md`, threat model, runbook (deploy, rotate secrets, restore, queue stuck, provider outage), ADRs, CHANGELOG, CONTRIBUTING.
-- **Flag to the human, do not change:** the `PolyForm Noncommercial` license conflicts with commercial production use.
+# Probes (use a cookie jar):
+curl -c jar -H 'Content-Type: application/json' -d '{"email":"admin@ledgerlight.local","password":"<strong>"}' :4000/api/v1/auth/login
+curl -b jar -F files=@eval/dataset/clean_00_INV-2100.pdf :4000/api/v1/documents   # LL-N02: must NOT end 'failed'
+curl -b jar -F files=@eval/dataset/scan_01_SCN-4101.jpg :4000/api/v1/documents    # LL-N03: must NOT end 'failed'
+curl -b jar -X PATCH -H 'Content-Type: application/json' -d '{"invoice_date":"2026-13-70"}' \
+  :4000/api/v1/documents/<id>/extraction                                          # LL-N03: must be 400, not 500
+```
 
----
-
-## 5. Production release gate (all must be true)
-
-- [ ] Clean clone → `docker compose -f docker-compose.yml -f docker-compose.prod.yml up` healthy; no host-published Postgres/Redis/Qdrant/processing ports.
-- [ ] No default credentials anywhere; production boot fails on weak secrets.
-- [ ] `npm audit` (prod deps) 0 high/critical; `pip-audit` clean; Trivy clean (or documented exceptions).
-- [ ] No token in `localStorage` or URLs; server-side auth middleware; CSRF protection.
-- [ ] Reprocess/retry is idempotent; one current extraction per segment; approvals audited with acknowledged issues.
-- [ ] Grounding regression tests (§1 probes) pass; locale ambiguity flagged, never silently guessed.
-- [ ] 300-page PDF processed via real fan-out with resume; no unbounded memory; all outbound calls have timeouts.
-- [ ] Search returns top-ranked results; degraded modes are visible to the user.
-- [ ] axe: 0 serious/critical on all routes at 1440 and 390; Playwright core flows green in CI.
-- [ ] Coverage gates met; lint/format/type checks enforced in CI; conventional commits enforced.
-- [ ] Observability dashboards and alerts exist; backup restore drilled once.
-- [ ] README/eval numbers generated by CI and consistent; license question escalated to the owner.
+The two sample files used for LL-N02 and LL-N03 are in `eval/dataset/`. With `INTERNAL_API_TOKEN` set and unfixed, every upload fails with `Parse failed (401)`; with it unset, `scan_01_SCN-4101.jpg` fails on the date.
 
 ---
 
-## 6. Suggested commit/PR order
+## 7. Release gate (all must be true)
 
-1. `LL-B01`, `B03`, `B04` → `B02`, `B05` (Phase 0, serial)
-2. `LL-S04`, `S02`, `T03`, `T02` (unblock safe iteration, CI first)
-3. `LL-D01` → `D02` → `D03` → `D04` → `D05` → `D06` → `D07`
-4. `LL-S01`, `S03`, `S05`, `S06`, `S07`, `S08`, `S09`, `S10`
-5. `LL-R03`, `R04`, `R05`, `R06`, `R01`, `R02`, `R07`, `R08`, `R09`
-6. `LL-G01` → `G02` → `G03` → `G04` → `G05`, `G06`; `LL-Q01` → `Q02` → `Q03`
-7. `LL-U01` → `U02` → `U03` → `U04` → `U05` (→ `U06`)
-8. `LL-T01`, `T04`, `T05`, `E01`, `E02`
+- [ ] Clean clone → prod compose up healthy with every required secret set; no host-published data or processing ports.
+- [ ] Built backend image starts (`dist/main.js`), and upload/process works **with** `INTERNAL_API_TOKEN` (LL-N01, N02).
+- [ ] Invalid dates never reach Postgres; bad OCR dates become `INVALID_DATE` flags, never `failed` documents (LL-N03).
+- [ ] Forced password change and lockout enforced by the API; foreign-origin writes rejected (LL-N05–N07).
+- [ ] 300-page PDF processed via real fan-out with resume (LL-N04).
+- [ ] axe: 0 serious/critical on every route at 1440 and 390; fonts self-hosted; one image for all environments (LL-N15, N16).
+- [ ] ESLint, Prettier, ruff format, mypy enforced in CI with no `|| true` (LL-N21).
+- [ ] Service-layer coverage gates met; Playwright core flow in CI (LL-N22, N23).
+- [ ] `npm audit` high = 0 (or a dated exception), `pip-audit` and Trivy clean (LL-N09).
+- [ ] README and eval numbers generated by CI (LL-N24); license question escalated to the owner (LL-N17).
 
 ---
 
-## 7. Progress Tracker (the agent updates this; tick only with evidence)
+## 8. Suggested order
+
+1. Phase 0 (serial): `LL-N01` → `N02` → `N03` → `N05` → `N04`
+2. `LL-N21`, `N23` (so every later fix is gated), then `N09`
+3. Phase 1: `N06`, `N07`, `N08`
+4. Phase 2: `N10`, `N12`, `N13`, `N11`, `N14`
+5. Phase 3: `N15`, `N16`, `N18`, `N19`, `N20`
+6. Phase 4: `N22`, `N24`, `N25`, then `N17` (escalation)
+
+## 9. Progress Tracker (the agent updates this; tick only with command output as proof)
 
 ```text
-Phase 0: [x] B01 [x] B02 [x] B03 [x] B04 [x] B05
-Phase 1: [x] D01 [x] D02 [x] D03 [x] D04 [x] D05 [x] D06 [x] D07
-Phase 2: [x] S01 [x] S02 [x] S03 [x] S04 [x] S05 [x] S06 [x] S07 [x] S08 [x] S09 [x] S10
-Phase 3: [x] R01 [x] R02 [x] R03 [x] R04 [x] R05 [x] R06 [x] R07 [x] R08 [x] R09
-Phase 4: [x] G01 [x] G02 [x] G03 [x] G04 [x] G05 [x] G06
-Phase 5: [x] Q01 [x] Q02 [x] Q03
-Phase 6: [x] U01 [x] U02 [x] U03 [x] U04 [x] U05 [x] U06
-Phase 7: [x] T01 [x] T02 [x] T03 [x] T04 [x] T05
-Phase 8: [x] E01 [x] E02
-Release gate (§5): [ ] final live Docker + Chromium + API-key smoke test in target environment
+Phase 0: [x] N01 [ ] N02 [ ] N03 [ ] N04 [ ] N05
+Phase 1: [ ] N06 [ ] N07 [ ] N08 [ ] N09
+Phase 2: [ ] N10 [ ] N11 [ ] N12 [ ] N13 [ ] N14
+Phase 3: [ ] N15 [ ] N16 [ ] N18 [ ] N19 [ ] N20
+Phase 4: [ ] N21 [ ] N22 [ ] N23 [ ] N24 [ ] N25 [ ] N17
+Release gate (section 7): [ ] live prod-compose smoke test in the target environment
 ```
