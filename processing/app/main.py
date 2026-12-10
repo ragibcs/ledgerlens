@@ -22,11 +22,11 @@ from app.schemas import (
     ParseResponse,
 )
 from app.services.embeddings import embed_texts
-from app.services.llm_providers import extract_with_router, list_provider_statuses
+from app.services.harness import run_extraction_harness
+from app.services.llm_providers import list_provider_statuses
 from app.services.magic import UnsupportedFileTypeError
 from app.services.parsers import DocumentParseError, inspect_document_bytes, parse_document_bytes
 from app.services.segmenter import classify_text, segment_pages
-from app.services.verifier import verify_and_normalize_extraction
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -215,11 +215,12 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
         )
 
     try:
-        raw_contract, provider_used, model_used = await extract_with_router(
+        outcome = await run_extraction_harness(
             text=req.text,
             requested_provider=req.provider,
             requested_model=req.model,
             settings=settings,
+            ocr_confidence=req.ocr_confidence,
         )
     except Exception as exc:
         raise HTTPException(
@@ -227,8 +228,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
             detail={"code": "LLM_EXTRACTION_FAILED", "message": str(exc), "details": {}},
         ) from exc
 
-    verified, unverified = verify_and_normalize_extraction(raw_contract, req.text)
-    was_truncated = len(req.text) > 32000 and provider_used != "heuristic"
+    was_truncated = len(req.text) > 32000 and outcome.provider_used != "heuristic"
     duration_ms = int((time.perf_counter() - t0) * 1000)
     logger.info(
         "Extracted invoice",
@@ -236,7 +236,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
             "document_id": req.document_id,
             "job_id": req.job_id,
             "stage": "extract",
-            "provider": provider_used,
+            "provider": outcome.provider_used,
             "duration_ms": duration_ms,
         },
     )
@@ -244,10 +244,13 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
         document_id=req.document_id,
         document_class=doc_class,  # type: ignore[arg-type]
         classification_confidence=round(class_conf, 4),
-        provider_used=provider_used,
-        model_used=model_used,
-        extraction=verified,
-        unverified_fields=unverified,
+        provider_used=outcome.provider_used,
+        model_used=outcome.model_used,
+        extraction=outcome.contract,
+        unverified_fields=outcome.unverified_fields,
+        harness_attempts=outcome.harness_attempts,
+        harness_corrections=outcome.harness_corrections,
+        math_consistent=outcome.math_consistent,
         truncated=was_truncated,
         duration_ms=duration_ms,
     )

@@ -78,6 +78,7 @@ class ExtractRequest(BaseModel):
     provider: str | None = None
     model: str | None = None
     force_extract: bool = False
+    ocr_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
 class ExtractResponse(BaseModel):
@@ -88,6 +89,9 @@ class ExtractResponse(BaseModel):
     model_used: str
     extraction: ExtractionContract
     unverified_fields: list[str] = Field(default_factory=list)
+    harness_attempts: int = 1
+    harness_corrections: list[str] = Field(default_factory=list)
+    math_consistent: bool = True
     truncated: bool = False
     duration_ms: int
 

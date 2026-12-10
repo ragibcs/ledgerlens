@@ -883,6 +883,14 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
           if (segList.length > 0) segments = segList;
         }
 
+        const ocrConfs = parsed.pages
+          .map((p) => p.ocr_confidence)
+          .filter((c): c is number => typeof c === 'number' && !Number.isNaN(c));
+        const meanOcrConf =
+          ocrConfs.length > 0
+            ? Number((ocrConfs.reduce((a, b) => a + b, 0) / ocrConfs.length).toFixed(4))
+            : 1.0;
+
         for (const seg of segments) {
           const extData = await this.processing.extract(
             {
@@ -892,6 +900,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
               provider: provider || undefined,
               model: model || undefined,
               force_extract: Boolean(forceExtract),
+              ocr_confidence: meanOcrConf,
             },
             requestId,
           );
