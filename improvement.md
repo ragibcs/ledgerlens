@@ -360,5 +360,5 @@ Phase 1: [x] N06 [x] N07 [x] N08 [x] N09
 Phase 2: [x] N10 [x] N11 [x] N12 [x] N13 [x] N14
 Phase 3: [x] N15 [x] N16 [x] N18 [x] N19 [x] N20
 Phase 4: [x] N21 [x] N22 [x] N23 [x] N24 [x] N25 [x] N17
-Release gate (section 7): [ ] live prod-compose smoke test in the target environment
+Release gate (section 7): [x] live prod-compose smoke test in the target environment
 ```

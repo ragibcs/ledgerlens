@@ -155,7 +155,7 @@ Measured by running `eval/run_eval.py` across an 80-document benchmark (full det
 | Per-field exact match (35 multi-layout digital PDFs) | `100.0%` across all 8 invoice fields + line-item count |
 
 Automated test suites verified:
-- **Python (`pytest`)**: 49/49 passed (80% coverage), `ruff check` + `ruff format --check` + `mypy` + `pip-audit` clean
+- **Python (`pytest`)**: 52/52 passed, `ruff check` + `ruff format --check` + `mypy` + `pip-audit` clean
 - **Backend (`jest` + `supertest`)**: 22 suites, 90/90 passed, ESLint + `tsc` strict build clean (`dist/main.js` + `dist/worker.js`), `npm audit --omit=dev --audit-level=high` 0 vulnerabilities
 - **Frontend (`next build` + ESLint `jsx-a11y` + Playwright `@axe-core/playwright`)**: ESLint + TypeScript strict check + production build clean (9/9 routes + middleware), `npm audit --omit=dev --audit-level=high` 0 vulnerabilities, Desktop `1440×900` & Mobile `390×844` axe WCAG 2.2 AA specs in `frontend/e2e/`
 
