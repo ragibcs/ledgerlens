@@ -145,7 +145,7 @@ export default function DocumentReviewPage() {
     const status = detail?.document.status;
     if (status !== 'queued' && status !== 'processing') return;
 
-    const es = new EventSource(getEventsUrl(docId));
+    const es = new EventSource(getEventsUrl(docId), { withCredentials: true });
     es.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data) as { stage: string; status: string; message: string; progress: number };

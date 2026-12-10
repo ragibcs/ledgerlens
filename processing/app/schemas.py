@@ -94,6 +94,7 @@ class ExtractResponse(BaseModel):
 class EmbedRequest(BaseModel):
     texts: list[str]
     document_id: str | None = None
+    input_type: Literal["passage", "query"] = "passage"
 
 
 class EmbedResponse(BaseModel):

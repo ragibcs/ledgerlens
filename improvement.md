@@ -448,9 +448,9 @@ Severity: **P0** blocks production · **P1** serious · **P2** should fix · **P
 ```text
 Phase 0: [x] B01 [x] B02 [x] B03 [x] B04 [x] B05
 Phase 1: [x] D01 [x] D02 [x] D03 [x] D04 [x] D05 [x] D06 [x] D07
-Phase 2: [ ] S01 [x] S02 [ ] S03 [ ] S04 [x] S05 [x] S06 [x] S07 [x] S08 [x] S09 [ ] S10
-Phase 3: [ ] R01 [ ] R02 [x] R03 [ ] R04 [ ] R05 [ ] R06 [x] R07 [ ] R08 [ ] R09
-Phase 4: [x] G01 [x] G02 [ ] G03 [ ] G04 [ ] G05 [ ] G06
+Phase 2: [x] S01 [x] S02 [x] S03 [ ] S04 [x] S05 [x] S06 [x] S07 [x] S08 [x] S09 [ ] S10
+Phase 3: [ ] R01 [x] R02 [x] R03 [x] R04 [x] R05 [ ] R06 [x] R07 [ ] R08 [x] R09
+Phase 4: [x] G01 [x] G02 [ ] G03 [ ] G04 [x] G05 [ ] G06
 Phase 5: [x] Q01 [ ] Q02 [ ] Q03
 Phase 6: [x] U01 [ ] U02 [ ] U03 [ ] U04 [ ] U05 [ ] U06
 Phase 7: [ ] T01 [ ] T02 [ ] T03 [ ] T04 [ ] T05

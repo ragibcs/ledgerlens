@@ -11,7 +11,7 @@
 
 - **Multi-Format Ingestion**: Digital & scanned PDFs (PyMuPDF + OpenCV deskew/denoise/adaptive-threshold + Tesseract OCR), JPG, PNG, multi-frame TIFF, XLSX, XLS, and CSV — strictly validated by **magic bytes** (never trusting file extensions).
 - **Multi-Provider LLM Router**: First-class structured JSON extraction across **Anthropic Claude**, **OpenAI**, **Google Gemini**, **Groq**, any **OpenAI-Compatible** server (**Ollama**, **vLLM**, **OpenRouter**, **Together**, **DeepSeek**, **LM Studio**), and an offline deterministic **Heuristic** fallback — with automatic retry, exponential backoff, and configurable fallback chains.
-- **Zero-Hallucination Grounding**: Every extracted field returns `{ value, confidence, source }` and is verified against the parsed/OCR source text. Unverified values are automatically nulled and flagged for review.
+- **Source-Text Grounding**: Every extracted field returns `{ value, confidence, source }` and is strictly verified against both the verbatim source snippet and the parsed/OCR document text (including line-item grounding and ambiguous-date flagging). Unverified values are nulled and flagged for review.
 - **Exact Monetary Arithmetic**: `Decimal` in Python, `decimal.js` in NestJS, and `NUMERIC(18,4)` in PostgreSQL — **never floating-point** for money.
 - **11-Rule Validation Engine**: Detects `MISSING_FIELD`, `INVALID_NUMBER`, `LINE_TOTAL_MISMATCH`, `SUBTOTAL_MISMATCH`, `TOTAL_MISMATCH`, `DUPLICATE_INVOICE`, `DUPLICATE_FILE`, `INVALID_DATE`, `INVALID_CURRENCY`, `CROSS_DOC_MISMATCH` (PDF↔PDF and PDF↔Excel/CSV), and `LOW_CONFIDENCE`.
 - **Scalable Background Pipeline**: Redis + BullMQ workers with bounded concurrency, page-level fan-out/fan-in (`FlowProducer`) for large PDFs, page-hash caching, live SSE progress events, and full error-preserving job reprocessing.
@@ -141,7 +141,7 @@ All endpoints are prefixed with `/api/v1` and return consistent errors `{ "error
 
 ## Measured Evaluation Results
 
-Measured by running `eval/run_eval.py` across a 60-document benchmark (full details and honest limitations in [eval/report.md](eval/report.md)):
+Measured by running `eval/run_eval.py` across an 80-document benchmark (full details and honest limitations in [eval/report.md](eval/report.md)):
 
 | Metric | Measured Result |
 |---|---|
@@ -155,8 +155,8 @@ Measured by running `eval/run_eval.py` across a 60-document benchmark (full deta
 | Per-field exact match (35 multi-layout digital PDFs) | `100.0%` across all 8 invoice fields + line-item count |
 
 Automated test suites verified:
-- **Python (`pytest`)**: 21/21 passed, `ruff check` clean
-- **Backend (`jest` + `supertest`)**: 3 suites, 14/14 passed, `tsc` strict build clean
+- **Python (`pytest`)**: 29/29 passed, `ruff check` clean
+- **Backend (`jest` + `supertest`)**: 9 suites, 33/33 passed, `tsc` strict build clean
 - **Frontend (`next build` + Playwright)**: TypeScript strict check + production build clean (9/9 routes); Playwright Desktop `1440×900` & Mobile `390×844` E2E specs in `frontend/e2e/`
 
 ---

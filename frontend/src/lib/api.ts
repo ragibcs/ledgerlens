@@ -5,6 +5,7 @@ export interface UserProfile {
   email: string;
   fullName: string;
   role: string;
+  mustChangePassword?: boolean;
 }
 
 export interface DocumentItem {
@@ -87,24 +88,25 @@ export interface ExtractionDetail {
   }>;
 }
 
-export function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('ll_token');
-}
-
-export function setAuth(token: string, user: UserProfile): void {
-  localStorage.setItem('ll_token', token);
-  localStorage.setItem('ll_user', JSON.stringify(user));
+/**
+ * LL-S01: Auth tokens live strictly in httpOnly cookies (ll_session), NEVER in localStorage or URLs.
+ * Only non-sensitive user display metadata is cached in sessionStorage.
+ */
+export function setAuth(_token: string | undefined, user: UserProfile): void {
+  if (typeof window !== 'undefined') {
+    sessionStorage.setItem('ll_user', JSON.stringify(user));
+  }
 }
 
 export function clearAuth(): void {
-  localStorage.removeItem('ll_token');
-  localStorage.removeItem('ll_user');
+  if (typeof window !== 'undefined') {
+    sessionStorage.removeItem('ll_user');
+  }
 }
 
 export function getStoredUser(): UserProfile | null {
   if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('ll_user');
+  const raw = sessionStorage.getItem('ll_user');
   if (!raw) return null;
   try {
     return JSON.parse(raw) as UserProfile;
@@ -114,16 +116,16 @@ export function getStoredUser(): UserProfile | null {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const headers = new Headers(init.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
@@ -142,11 +144,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 }
 
 export function getFileUrl(documentId: string): string {
-  const tok = getToken();
-  return `${API_BASE}/documents/${documentId}/file${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+  return `${API_BASE}/documents/${documentId}/file`;
 }
 
 export function getEventsUrl(documentId: string): string {
-  const tok = getToken();
-  return `${API_BASE}/documents/${documentId}/events${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+  return `${API_BASE}/documents/${documentId}/events`;
 }

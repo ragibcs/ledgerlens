@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { FlowProducer, Job, Queue, Worker } from 'bullmq';
+import { FlowProducer, Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import * as fs from 'fs';
 import Redis from 'ioredis';
-import { Observable, Subject, filter, map } from 'rxjs';
+import { Observable, Subject, filter, interval, map, merge } from 'rxjs';
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 import { DatabaseService } from '../../database/database.service';
 import { SearchService } from '../search/search.service';
@@ -184,10 +184,15 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   streamDocumentEvents(documentId: string): Observable<MessageEvent> {
-    return this.events$.pipe(
+    const docStream = this.events$.pipe(
       filter((ev) => ev.documentId === documentId),
       map((ev) => ({ data: ev }) as MessageEvent),
     );
+    // LL-R09: 15-second heartbeat so idle reverse proxies never close the SSE stream
+    const heartbeat = interval(15_000).pipe(
+      map(() => ({ type: 'heartbeat', data: { timestamp: new Date().toISOString() } }) as MessageEvent),
+    );
+    return merge(docStream, heartbeat);
   }
 
   private emit(
@@ -752,7 +757,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       const msg = (err as Error).message || 'Processing failed';
       const errorCode = classifyErrorCode(msg);
-      const isFinalAttempt = attempt >= (job.opts.attempts || 3);
+      const isPermanent =
+        errorCode === 'PASSWORD_REQUIRED' ||
+        errorCode === 'PDF_TRUNCATED' ||
+        errorCode === 'UNSUPPORTED_FILE_TYPE';
+      const isFinalAttempt = isPermanent || attempt >= (job.opts.attempts || 3);
 
       await this.logStage(
         documentId,
@@ -761,7 +770,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         isFinalAttempt ? 'failed' : 'retrying',
         Date.now() - startTotal,
         msg,
-        { attempt, error_code: errorCode },
+        { attempt, error_code: errorCode, permanent: isPermanent },
       );
 
       if (isFinalAttempt) {
@@ -770,6 +779,9 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
           [documentId, `${errorCode}: ${msg}`, Date.now() - startTotal],
         );
         this.emit(documentId, jobId, 'pipeline', 'failed', 100, `${errorCode}: ${msg}`);
+      }
+      if (isPermanent) {
+        throw new UnrecoverableError(`${errorCode}: ${msg}`);
       }
       throw err;
     }

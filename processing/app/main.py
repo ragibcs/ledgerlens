@@ -74,8 +74,8 @@ async def providers() -> dict[str, Any]:
 
 
 @app.post("/inspect", dependencies=[Depends(require_internal_token)])
-async def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
-    data = await file.read()
+def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
+    data = file.file.read()
     try:
         return inspect_document_bytes(data=data, filename=file.filename or "upload")
     except UnsupportedFileTypeError as exc:
@@ -91,14 +91,14 @@ async def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
 
 
 @app.post("/parse", response_model=ParseResponse, dependencies=[Depends(require_internal_token)])
-async def parse_endpoint(
+def parse_endpoint(
     file: UploadFile = File(...),
     document_id: str | None = Form(default=None),
     job_id: str | None = Form(default=None),
     start_page: int | None = Form(default=None),
     end_page: int | None = Form(default=None),
 ) -> ParseResponse:
-    data = await file.read()
+    data = file.file.read()
     try:
         res = parse_document_bytes(
             data=data,
@@ -191,5 +191,5 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
 
 @app.post("/embed", response_model=EmbedResponse, dependencies=[Depends(require_internal_token)])
 async def embed_endpoint(req: EmbedRequest) -> EmbedResponse:
-    provider, dim, vectors = await embed_texts(req.texts, settings=settings)
+    provider, dim, vectors = await embed_texts(req.texts, settings=settings, input_type=req.input_type)
     return EmbedResponse(provider=provider, dimension=dim, vectors=vectors)
