@@ -37,16 +37,15 @@ describe('Ledgerlight API (integration)', () => {
     await app.close();
   });
 
-  it('GET /api/v1/health responds with structured status', async () => {
-    const res = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
-    expect(res.body).toHaveProperty('status');
-    expect(res.body).toHaveProperty('dependencies');
+  it('GET /api/v1/health/live responds with liveness status without leaking llmProviders', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
+    expect(res.body).toHaveProperty('status', 'ok');
+    expect(res.body).not.toHaveProperty('llmProviders');
   });
 
-  it('GET /api/v1/metrics responds with runtime metrics', async () => {
-    const res = await request(app.getHttpServer()).get('/api/v1/metrics').expect(200);
-    expect(res.body).toHaveProperty('uptime_seconds');
-    expect(res.body).toHaveProperty('documents');
+  it('GET /api/v1/metrics rejects anonymous callers with 401', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/metrics').expect(401);
+    expect(res.body).toHaveProperty('error.code', 'METRICS_UNAUTHORIZED');
   });
 
   it('POST /api/v1/auth/login validates DTO and returns consistent error envelope', async () => {
