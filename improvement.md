@@ -9,6 +9,34 @@ Every gap below includes exact file/line locations, failure impact, and a concre
 
 ---
 
+## Resolution Status
+
+All **23 gaps** identified in this audit have been addressed across commits `b331c2b`, `29fa525`, `fe5824d`, and the final Playwright/eval/docs commits:
+
+- **P0 (6/6 resolved)**:
+  - [x] **P0-1**: Added `POST /inspect` and bounded 10-page batch fan-out in `JobsService.parseWithLargePdfFanOut()`.
+  - [x] **P0-2**: Wired `POST /segment` for multi-invoice PDFs and per-row `spreadsheet_rows` → `extractions` mapping for PDF↔Excel `CROSS_DOC_MISMATCH`.
+  - [x] **P0-3**: Replaced `dangerouslySetInnerHTML` Source Pin highlighter with a pure React offset-interval tokenizer (`renderPinnedText`).
+  - [x] **P0-4**: Added `?token=` JWT extractor in `JwtStrategy` and wired live `EventSource` SSE subscriptions in `/upload` and `/documents/[id]`.
+  - [x] **P0-5**: Switched Multer to `diskStorage` with `200 MB` `limits.fileSize`, streaming SHA-256, and per-file partial batch acceptance/rejection (`{ uploaded, rejected }`).
+  - [x] **P0-6**: Embedded `backend/migrations/001_initial.sql` inside `backend/Dockerfile` and updated `DatabaseService.ensureSchema()`.
+- **P1 (7/7 resolved)**:
+  - [x] **P1-1**: Fixed `auto` mode model passthrough to the first attempted provider.
+  - [x] **P1-2**: Enabled keyless local Ollama (`openai_compatible` configured whenever `OPENAI_COMPATIBLE_BASE_URL` is non-empty, defaulting to `""` to avoid wasted retries when unused).
+  - [x] **P1-3**: Preserved `raw_json` invalid values during `PATCH /documents/:id/extraction`.
+  - [x] **P1-4**: Added pre-OCR page-image SHA-256 hash cache (`_OCR_IMAGE_CACHE`) and BullMQ `limiter` (`LLM_RATE_LIMIT_PER_MIN`).
+  - [x] **P1-5**: Implemented `openai_compatible` and optional `sentence_transformers` (`multilingual-e5-small`) branches in `embeddings.py`.
+  - [x] **P1-6**: Added production `JWT_SECRET` startup guard, `/auth/login` throttling, `/auth/invite` admin-only route, and `ALLOW_PUBLIC_REGISTRATION` gate.
+  - [x] **P1-7**: Added Redis Pub/Sub (`ledgerlight:doc-events`) for multi-replica SSE broadcasting.
+- **P2 (7/7 resolved)**:
+  - [x] **P2-1 – P2-7**: Achieved Ledgerlight design-system parity across Login (split hero), Overview (5-stage live pipeline thread + KPI deltas + activity feed + `Reprocess all`), Upload (2-column batch stepper + inline rejections), Documents (6-column table + live tab counts + pagination), Review (`72px` collapsed rail, real PDF/image viewer toggle, quick-fix buttons, editable line items, `Approve and next`, `Reject`), Search (`Keyword | Meaning | Both` + `#F6C945` query highlighting + duration), Jobs (attempt diagnostics + recovery hints), and shimmer skeletons.
+- **P3 (3/3 resolved)**:
+  - [x] **P3-1**: Added Playwright E2E suite (`frontend/playwright.config.ts`, `frontend/e2e/ledgerlight.spec.ts`) for Desktop `1440×900` and Mobile `390×844`.
+  - [x] **P3-2**: Expanded Jest/Supertest & pytest suites (14 backend tests + 21 Python tests including LLM timeout/invalid-JSON fallback, `/inspect`, and pre-OCR cache).
+  - [x] **P3-3**: Expanded `eval/run_eval.py` to 80 labeled documents across 3 invoice templates + 15 scanned/rotated/blurred PNG/JPG/TIFF renders + `--provider` CLI flag.
+
+---
+
 ## Executive Summary Matrix
 
 | Priority | Category | Gap Count | Key Themes |
