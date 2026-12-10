@@ -145,19 +145,19 @@ Measured by running `eval/run_eval.py` across a 60-document benchmark (full deta
 
 | Metric | Measured Result |
 |---|---|
-| Dataset | 60 docs (35 clean PDFs, 10 error-injected, 5 CSV/XLSX, 5 non-invoices, 5 failure cases) |
+| Dataset | 80 docs (35 multi-layout PDFs across 3 templates, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 failure cases) |
 | Provider measured (offline CI) | `heuristic` |
-| Avg / p95 processing time per doc | `2.15 ms` / `4.03 ms` |
-| Pipeline success rate (valid docs) | `55/55 (100.0%)` |
+| Avg / p95 processing time per doc | `64.32 ms` / `336.15 ms` (includes OpenCV image preprocessing) |
+| Pipeline completion rate (valid docs) | `75/75 (100.0%)` |
 | Malformed / corrupted failure catch rate | `5/5 (100.0%)` |
 | Validation catch rate on injected errors | `10/10 (100.0%)` |
 | Non-invoice classifier skip rate | `5/5 (100.0%)` |
-| Per-field exact match (35 clean PDFs) | `100.0%` across all 8 invoice fields + line-item count |
+| Per-field exact match (35 multi-layout digital PDFs) | `100.0%` across all 8 invoice fields + line-item count |
 
 Automated test suites verified:
-- **Python (`pytest`)**: 15/15 passed, `ruff check` clean
-- **Backend (`jest` + `supertest`)**: 3 suites, 12/12 passed, `tsc` strict build clean
-- **Frontend (`next build`)**: TypeScript strict check + production build clean (9/9 routes)
+- **Python (`pytest`)**: 21/21 passed, `ruff check` clean
+- **Backend (`jest` + `supertest`)**: 3 suites, 14/14 passed, `tsc` strict build clean
+- **Frontend (`next build` + Playwright)**: TypeScript strict check + production build clean (9/9 routes); Playwright Desktop `1440×900` & Mobile `390×844` E2E specs in `frontend/e2e/`
 
 ---
 
