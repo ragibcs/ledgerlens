@@ -30,7 +30,6 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
-    setLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (status !== 'all') params.set('status', status);
     if (q.trim()) params.set('q', q.trim());
@@ -194,7 +193,7 @@ export default function DocumentsPage() {
                         <button
                           type="button"
                           onClick={(e) => handleReprocess(e, doc.id)}
-                          className="text-xs font-semibold text-ink underline"
+                          className="min-h-[32px] min-w-[32px] px-2.5 py-1 rounded-btn text-xs font-semibold text-ink underline hover:bg-paper"
                         >
                           Reprocess
                         </button>

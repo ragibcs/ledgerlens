@@ -89,6 +89,7 @@ export default function SearchPage() {
               <SearchIcon className="w-5 h-5 text-ink shrink-0" />
               <input
                 type="search"
+                aria-label="Search invoices and extracted text"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="late fee for container storage, or INV-2291…"
@@ -126,6 +127,7 @@ export default function SearchPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <input
               type="text"
+              aria-label="Filter by supplier"
               value={supplier}
               onChange={(e) => setSupplier(e.target.value)}
               placeholder="Supplier: any"
@@ -133,12 +135,14 @@ export default function SearchPage() {
             />
             <input
               type="date"
+              aria-label="Invoice date from"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="h-9 px-3 rounded-full border border-line bg-card text-xs font-mono"
             />
             <input
               type="date"
+              aria-label="Invoice date to"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               className="h-9 px-3 rounded-full border border-line bg-card text-xs font-mono"

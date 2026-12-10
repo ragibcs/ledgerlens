@@ -38,7 +38,6 @@ export default function JobsPage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [jRes, sRes] = await Promise.all([
         apiFetch<{ jobs: JobEvent[] }>('/jobs?limit=60'),
@@ -52,7 +51,7 @@ export default function JobsPage() {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const handleReprocess = async (docId: string) => {

@@ -128,10 +128,19 @@ export default function UploadPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Dropzone + LLM Config + Trust Cards */}
           <div className="lg:col-span-7 space-y-4">
-            <section
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Drop files or choose from your device"
               onDragOver={(e) => e.preventDefault()}
               onDrop={onDrop}
               onClick={() => inputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  inputRef.current?.click();
+                }
+              }}
               className="rounded-[24px] border-2 border-dashed border-[#B8A87F] bg-[#FBF6EA] hover:border-ink p-8 md:p-10 cursor-pointer text-center space-y-4 transition-colors"
             >
               <input
@@ -160,13 +169,17 @@ export default function UploadPage() {
                   </span>
                 ))}
               </div>
-            </section>
+            </div>
 
             {/* Multi-LLM Provider Selection */}
             <section className="ll-card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="ll-lbl block mb-1.5">LLM Provider</label>
+                <label htmlFor="llm-provider-select" className="ll-lbl block mb-1.5">
+                  LLM Provider
+                </label>
                 <select
+                  id="llm-provider-select"
+                  aria-label="LLM Provider"
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
                   className="w-full h-10 px-3 rounded-btn border border-line bg-white text-xs"
@@ -179,8 +192,11 @@ export default function UploadPage() {
                 </select>
               </div>
               <div>
-                <label className="ll-lbl block mb-1.5">Model override (optional)</label>
+                <label htmlFor="llm-model-override" className="ll-lbl block mb-1.5">
+                  Model override (optional)
+                </label>
                 <input
+                  id="llm-model-override"
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
