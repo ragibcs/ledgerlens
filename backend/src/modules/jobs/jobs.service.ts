@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FlowProducer, Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import * as fs from 'fs';
 import Redis from 'ioredis';
 import { Observable, Subject, filter, interval, map, merge } from 'rxjs';
+import { ParsedPagePayload, ProcessingClient, ProcessingClientError } from '../../common/clients/processing.client';
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 import { DatabaseService } from '../../database/database.service';
 import { SearchService } from '../search/search.service';
@@ -25,16 +26,7 @@ export interface ProcessDocumentJobData {
   provider?: string;
   model?: string;
   forceExtract?: boolean;
-}
-
-interface ParsedPagePayload {
-  page_no: number;
-  page_hash: string;
-  text: string;
-  ocr_used: boolean;
-  ocr_confidence: number | null;
-  sheet_name: string | null;
-  metadata: Record<string, unknown>;
+  requestId?: string;
 }
 
 const QUEUE_NAME = 'ledgerlight-documents';
@@ -97,13 +89,18 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   private subRedis: Redis | null = null;
   private readonly events$ = new Subject<DocumentProgressEvent>();
 
+  private readonly processing: ProcessingClient;
+
   constructor(
     private readonly config: ConfigService,
     private readonly db: DatabaseService,
     private readonly validationService: ValidationService,
     private readonly searchService: SearchService,
     private readonly logger: StructuredLogger,
-  ) {}
+    @Optional() processingClient?: ProcessingClient,
+  ) {
+    this.processing = processingClient ?? new ProcessingClient(config);
+  }
 
   private redisConnection() {
     return {
@@ -413,24 +410,19 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async processPageBatch(
-    job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number }>,
+    job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number; requestId?: string }>,
   ) {
-    const { documentId, storedPath, filename, startPage, endPage } = job.data;
-    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
+    const { documentId, storedPath, filename, startPage, endPage, requestId } = job.data;
     const fileBuf = fs.readFileSync(storedPath);
-    const form = new FormData();
-    form.append('file', new Blob([fileBuf]), filename);
-    form.append('document_id', documentId);
-    form.append('job_id', String(job.id));
-    form.append('start_page', String(startPage));
-    form.append('end_page', String(endPage));
-
-    const resp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: form });
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`Page batch ${startPage}-${endPage} failed: ${errText}`);
-    }
-    return resp.json();
+    return this.processing.parse({
+      fileBuf,
+      filename,
+      documentId,
+      jobId: String(job.id),
+      startPage,
+      endPage,
+      requestId,
+    });
   }
 
   private async parseWithLargePdfFanOut(
@@ -439,6 +431,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     storedPath: string,
     filename: string,
     mime: string,
+    requestId?: string,
   ): Promise<{
     source_type: string;
     page_count: number;
@@ -446,108 +439,85 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     pages: ParsedPagePayload[];
     spreadsheet_rows: Array<Record<string, unknown>>;
   }> {
-    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
     const threshold = this.config.get<number>('largePdfPageThreshold') || 20;
     const fileBuf = fs.readFileSync(storedPath);
 
     // Fast header inspection for PDFs to decide whether to fan out in bounded parallel 10-page batches (LL-R01)
     if (mime === 'application/pdf') {
-      const inspectForm = new FormData();
-      inspectForm.append('file', new Blob([fileBuf]), filename);
-      const headers: Record<string, string> = {};
-      if (process.env.INTERNAL_API_TOKEN) headers['X-Internal-Token'] = process.env.INTERNAL_API_TOKEN;
-      const inspectResp = await fetch(`${pyUrl}/inspect`, {
-        method: 'POST',
-        headers,
-        body: inspectForm,
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (inspectResp.ok) {
-        const info = (await inspectResp.json()) as { page_count: number };
-        if (info.page_count > threshold) {
-          // Page-level resume: load already-persisted pages so crashes never re-OCR finished pages
-          const existingRes = await this.db.query<ParsedPagePayload>(
-            `SELECT page_no, page_hash, text, ocr_used, ocr_confidence::float, sheet_name, metadata
-             FROM document_pages WHERE document_id = $1 ORDER BY page_no ASC`,
-            [documentId],
-          );
-          const pageMap = new Map<number, ParsedPagePayload>();
-          for (const row of existingRes.rows) pageMap.set(row.page_no, row);
-
-          const remainingBatches = this.planPageBatches(info.page_count, 10, new Set(pageMap.keys()));
-          const maxParallel = Math.max(1, Math.min(4, this.config.get<number>('queueConcurrency') || 4));
-
-          for (let i = 0; i < remainingBatches.length; i += maxParallel) {
-            const wave = remainingBatches.slice(i, i + maxParallel);
-            const results = await Promise.all(
-              wave.map(async ({ startPage, endPage }) => {
-                const batchForm = new FormData();
-                batchForm.append('file', new Blob([fileBuf]), filename);
-                batchForm.append('document_id', documentId);
-                batchForm.append('job_id', jobId);
-                batchForm.append('start_page', String(startPage));
-                batchForm.append('end_page', String(endPage));
-                const batchResp = await fetch(`${pyUrl}/parse`, {
-                  method: 'POST',
-                  headers,
-                  body: batchForm,
-                  signal: AbortSignal.timeout(120_000),
-                });
-                if (!batchResp.ok) {
-                  throw new Error(`Batch ${startPage}-${endPage} parse failed (${batchResp.status}): ${await batchResp.text()}`);
-                }
-                return batchResp.json() as Promise<{ ocr_used: boolean; pages: ParsedPagePayload[] }>;
-              }),
-            );
-
-            for (const batchData of results) {
-              for (const p of batchData.pages) {
-                pageMap.set(p.page_no, p);
-                await this.db.query(
-                  `INSERT INTO document_pages (document_id, page_no, page_hash, text, ocr_used, ocr_confidence, sheet_name, metadata)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-                   ON CONFLICT (document_id, page_no) DO UPDATE
-                   SET page_hash = EXCLUDED.page_hash, text = EXCLUDED.text, ocr_used = EXCLUDED.ocr_used, ocr_confidence = EXCLUDED.ocr_confidence`,
-                  [documentId, p.page_no, p.page_hash, p.text, p.ocr_used, p.ocr_confidence, p.sheet_name, JSON.stringify(p.metadata || {})],
-                );
-              }
-            }
-            const pct = Math.min(44, 15 + Math.round((pageMap.size / info.page_count) * 29));
-            this.emit(documentId, jobId, 'parse', 'processing', pct, `Parsed ${pageMap.size} / ${info.page_count} pages`);
-          }
-
-          const allPages = Array.from(pageMap.values()).sort((a, b) => a.page_no - b.page_no);
-          const anyOcr = allPages.some((p) => p.ocr_used);
-          const anyDigital = allPages.some((p) => !p.ocr_used);
-          const sourceType = anyOcr && anyDigital ? 'pdf_mixed' : anyOcr ? 'pdf_scanned' : 'pdf_digital';
-          return {
-            source_type: sourceType,
-            page_count: info.page_count,
-            ocr_used: anyOcr,
-            pages: allPages,
-            spreadsheet_rows: [],
-          };
+      let info: { page_count: number } | null = null;
+      try {
+        info = await this.processing.inspect(fileBuf, filename, requestId);
+      } catch (err) {
+        if (err instanceof ProcessingClientError && !err.isRetryable) {
+          throw err;
         }
+      }
+      if (info && info.page_count > threshold) {
+        // Page-level resume: load already-persisted pages so crashes never re-OCR finished pages
+        const existingRes = await this.db.query<ParsedPagePayload>(
+          `SELECT page_no, page_hash, text, ocr_used, ocr_confidence::float, sheet_name, metadata
+           FROM document_pages WHERE document_id = $1 ORDER BY page_no ASC`,
+          [documentId],
+        );
+        const pageMap = new Map<number, ParsedPagePayload>();
+        for (const row of existingRes.rows) pageMap.set(row.page_no, row);
+
+        const remainingBatches = this.planPageBatches(info.page_count, 10, new Set(pageMap.keys()));
+        const maxParallel = Math.max(1, Math.min(4, this.config.get<number>('queueConcurrency') || 4));
+
+        for (let i = 0; i < remainingBatches.length; i += maxParallel) {
+          const wave = remainingBatches.slice(i, i + maxParallel);
+          const results = await Promise.all(
+            wave.map(({ startPage, endPage }) =>
+              this.processing.parse({
+                fileBuf,
+                filename,
+                documentId,
+                jobId,
+                startPage,
+                endPage,
+                requestId,
+              }),
+            ),
+          );
+
+          for (const batchData of results) {
+            for (const p of batchData.pages) {
+              pageMap.set(p.page_no, p);
+              await this.db.query(
+                `INSERT INTO document_pages (document_id, page_no, page_hash, text, ocr_used, ocr_confidence, sheet_name, metadata)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+                 ON CONFLICT (document_id, page_no) DO UPDATE
+                 SET page_hash = EXCLUDED.page_hash, text = EXCLUDED.text, ocr_used = EXCLUDED.ocr_used, ocr_confidence = EXCLUDED.ocr_confidence`,
+                [documentId, p.page_no, p.page_hash, p.text, p.ocr_used, p.ocr_confidence, p.sheet_name, JSON.stringify(p.metadata || {})],
+              );
+            }
+          }
+          const pct = Math.min(44, 15 + Math.round((pageMap.size / info.page_count) * 29));
+          this.emit(documentId, jobId, 'parse', 'processing', pct, `Parsed ${pageMap.size} / ${info.page_count} pages`);
+        }
+
+        const allPages = Array.from(pageMap.values()).sort((a, b) => a.page_no - b.page_no);
+        const anyOcr = allPages.some((p) => p.ocr_used);
+        const anyDigital = allPages.some((p) => !p.ocr_used);
+        const sourceType = anyOcr && anyDigital ? 'pdf_mixed' : anyOcr ? 'pdf_scanned' : 'pdf_digital';
+        return {
+          source_type: sourceType,
+          page_count: info.page_count,
+          ocr_used: anyOcr,
+          pages: allPages,
+          spreadsheet_rows: [],
+        };
       }
     }
 
-    const form = new FormData();
-    form.append('file', new Blob([fileBuf]), filename);
-    form.append('document_id', documentId);
-    form.append('job_id', jobId);
-
-    const parseResp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: form });
-    if (!parseResp.ok) {
-      const errBody = await parseResp.text();
-      throw new Error(`Parse failed (${parseResp.status}): ${errBody}`);
-    }
-    return parseResp.json() as Promise<{
-      source_type: string;
-      page_count: number;
-      ocr_used: boolean;
-      pages: ParsedPagePayload[];
-      spreadsheet_rows: Array<Record<string, unknown>>;
-    }>;
+    return this.processing.parse({
+      fileBuf,
+      filename,
+      documentId,
+      jobId,
+      requestId,
+    });
   }
 
   private async persistAndValidateExtraction(
@@ -645,11 +615,10 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async processDocument(job: Job<ProcessDocumentJobData>) {
-    const { documentId, provider, model, forceExtract } = job.data;
+    const { documentId, provider, model, forceExtract, requestId } = job.data;
     const jobId = String(job.id);
     const attempt = (job.attemptsMade || 0) + 1;
     const startTotal = Date.now();
-    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
 
     try {
       await this.db.query(`UPDATE documents SET status = 'processing', updated_at = NOW() WHERE id = $1`, [documentId]);
@@ -674,6 +643,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         doc.stored_path,
         doc.filename,
         doc.mime,
+        requestId,
       );
 
       await this.db.withTransaction(async (client) => {
@@ -747,41 +717,22 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
           { segment_index: 0, text: parsed.pages.map((p) => p.text).join('\n\n') },
         ];
         if (parsed.pages.length > 1) {
-          const segResp = await fetch(`${pyUrl}/segment?is_spreadsheet=${isSpreadsheet}`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(parsed.pages),
-          });
-          if (segResp.ok) {
-            const segList = (await segResp.json()) as Array<{ segment_index: number; text: string }>;
-            if (segList.length > 0) segments = segList;
-          }
+          const segList = await this.processing.segment(parsed.pages, isSpreadsheet, requestId);
+          if (segList.length > 0) segments = segList;
         }
 
         for (const seg of segments) {
-          const extResp = await fetch(`${pyUrl}/extract`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
+          const extData = await this.processing.extract(
+            {
               document_id: documentId,
               job_id: jobId,
               text: seg.text,
               provider: provider || undefined,
               model: model || undefined,
               force_extract: Boolean(forceExtract),
-            }),
-          });
-          if (!extResp.ok) {
-            const errBody = await extResp.text();
-            throw new Error(`Extraction failed (${extResp.status}): ${errBody}`);
-          }
-          const extData = (await extResp.json()) as {
-            document_class: string;
-            provider_used: string;
-            model_used: string;
-            extraction: ExtractionInput;
-            unverified_fields: string[];
-          };
+            },
+            requestId,
+          );
           docClass = extData.document_class;
           // LL-D05: Short-circuit non-invoices so they don't flood review queue with 5x MISSING_FIELD
           if (extData.document_class === 'non_invoice' && !forceExtract) {
@@ -835,7 +786,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         errorCode === 'PASSWORD_REQUIRED' ||
         errorCode === 'PDF_TRUNCATED' ||
         errorCode === 'UNSUPPORTED_FILE_TYPE';
-      const isFinalAttempt = isPermanent || attempt >= (job.opts.attempts || 3);
+      const isFinalAttempt = isPermanent || attempt >= (job.opts?.attempts || 3);
 
       await this.logStage(
         documentId,

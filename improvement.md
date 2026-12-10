@@ -355,7 +355,7 @@ The two sample files used for LL-N02 and LL-N03 are in `eval/dataset/`. With `IN
 ## 9. Progress Tracker (the agent updates this; tick only with command output as proof)
 
 ```text
-Phase 0: [x] N01 [ ] N02 [ ] N03 [ ] N04 [ ] N05
+Phase 0: [x] N01 [x] N02 [ ] N03 [ ] N04 [ ] N05
 Phase 1: [ ] N06 [ ] N07 [ ] N08 [ ] N09
 Phase 2: [ ] N10 [ ] N11 [ ] N12 [ ] N13 [ ] N14
 Phase 3: [ ] N15 [ ] N16 [ ] N18 [ ] N19 [ ] N20
