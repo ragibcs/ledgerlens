@@ -291,16 +291,77 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     return { jobs: res.rows };
   }
 
-  async getQueueStats() {
+  async getQueueStats(): Promise<{
+    healthy: boolean;
+    status: 'healthy' | 'degraded' | 'unavailable';
+    waiting: number;
+    active: number;
+    completed: number;
+    failed: number;
+    delayed: number;
+    stalled: number;
+    workers: number;
+  }> {
     if (!this.queue) {
-      return { healthy: true, waiting: 0, active: 0, completed: 0, failed: 0, workers: 1 };
+      return {
+        healthy: false,
+        status: 'unavailable',
+        waiting: 0,
+        active: 0,
+        completed: 0,
+        failed: 0,
+        delayed: 0,
+        stalled: 0,
+        workers: 0,
+      };
     }
-    const counts = await this.queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed');
-    return {
-      healthy: true,
-      ...counts,
-      workers: this.config.get<number>('queueConcurrency') || 4,
-    };
+    try {
+      const client = (await this.queue.client) as unknown as { ping: () => Promise<string> };
+      const pong = await client.ping();
+      if (pong !== 'PONG') {
+        return {
+          healthy: false,
+          status: 'unavailable',
+          waiting: 0,
+          active: 0,
+          completed: 0,
+          failed: 0,
+          delayed: 0,
+          stalled: 0,
+          workers: 0,
+        };
+      }
+      const [counts, workersList] = await Promise.all([
+        this.queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+        this.queue.getWorkers(),
+      ]);
+      const workerCount = Array.isArray(workersList) ? workersList.length : 0;
+      const healthy = workerCount > 0;
+      return {
+        healthy,
+        status: healthy ? 'healthy' : 'degraded',
+        waiting: counts.waiting ?? 0,
+        active: counts.active ?? 0,
+        completed: counts.completed ?? 0,
+        failed: counts.failed ?? 0,
+        delayed: counts.delayed ?? 0,
+        stalled: 0,
+        workers: workerCount,
+      };
+    } catch (err) {
+      this.logger.warn(`Queue health check failed: ${(err as Error).message}`, 'JobsService');
+      return {
+        healthy: false,
+        status: 'unavailable',
+        waiting: 0,
+        active: 0,
+        completed: 0,
+        failed: 0,
+        delayed: 0,
+        stalled: 0,
+        workers: 0,
+      };
+    }
   }
 
   private async processPageBatch(

@@ -30,14 +30,16 @@ function getInitials(name?: string): string {
 export function AppShell({
   children,
   reviewCount,
-  queueHealthy = true,
-  workerCount = 4,
+  queueHealthy,
+  workerCount,
+  stalledCount,
   collapsed = false,
 }: {
   children: React.ReactNode;
   reviewCount?: number;
-  queueHealthy?: boolean;
-  workerCount?: number;
+  queueHealthy?: boolean | null;
+  workerCount?: number | null;
+  stalledCount?: number | null;
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
@@ -136,10 +138,24 @@ export function AppShell({
           {!collapsed && (
             <div className="bg-[#1E2B25] rounded-[14px] p-3.5 text-[#CFC8B5] text-[13px] leading-snug">
               <div className="flex items-center gap-2 text-card font-medium">
-                <span className={`w-2 h-2 rounded-full ${queueHealthy ? 'bg-[#6FCB9F]' : 'bg-er'}`} />
-                {queueHealthy ? 'Queue healthy' : 'Queue degraded'}
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    queueHealthy === true ? 'bg-[#6FCB9F]' : queueHealthy === false ? 'bg-er' : 'bg-[#CFC8B5]'
+                  }`}
+                />
+                {queueHealthy === true
+                  ? 'Queue healthy'
+                  : queueHealthy === false
+                  ? 'Queue degraded'
+                  : 'Queue status unknown'}
               </div>
-              <div className="mt-1.5">{workerCount} workers online · 0 stalled</div>
+              <div className="mt-1.5">
+                {typeof workerCount === 'number'
+                  ? `${workerCount} worker${workerCount === 1 ? '' : 's'} online${
+                      typeof stalledCount === 'number' ? ` · ${stalledCount} stalled` : ''
+                    }`
+                  : 'Status unavailable'}
+              </div>
             </div>
           )}
 
@@ -150,8 +166,8 @@ export function AppShell({
               </div>
               {!collapsed && (
                 <div className="truncate text-xs">
-                  <div className="text-card font-medium truncate">{user?.fullName || 'Reviewer'}</div>
-                  <div className="text-[#CFC8B5] truncate">{user?.role || 'Finance ops'}</div>
+                  <div className="text-card font-medium truncate">{user?.fullName || 'User'}</div>
+                  <div className="text-[#CFC8B5] truncate">{user?.role || '—'}</div>
                 </div>
               )}
             </div>
