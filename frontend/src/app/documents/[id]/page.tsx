@@ -84,9 +84,11 @@ export default function DocumentReviewPage() {
   const [extraction, setExtraction] = useState<ExtractionDetail | null>(null);
   const [segmentIdx, setSegmentIdx] = useState(0);
   const [formState, setFormState] = useState<Record<string, string>>({});
+  const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
   const [lineItemsForm, setLineItemsForm] = useState<
     Array<{ description: string; quantity: string; unit_price: string; amount: string }>
   >([]);
+  const [lineItemsDirty, setLineItemsDirty] = useState(false);
   const [showPins, setShowPins] = useState(true);
   const [viewerMode, setViewerMode] = useState<'pins' | 'original'>('pins');
   const [rightTab, setRightTab] = useState<'fields' | 'lines' | 'issues' | 'history'>('fields');
@@ -104,19 +106,26 @@ export default function DocumentReviewPage() {
       try {
         const extData = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction?segment=${segmentIdx}`);
         setExtraction(extData);
-        const initial: Record<string, string> = {};
-        for (const f of PIN_FIELDS) {
-          initial[f.key] = extData.fields[f.key]?.value ?? '';
+        setFormState((prev) => {
+          const next = { ...prev };
+          for (const f of PIN_FIELDS) {
+            // LL-U01: Never overwrite fields currently edited by the reviewer during polling/SSE
+            if (!dirtyFields.has(f.key)) {
+              next[f.key] = extData.fields[f.key]?.value ?? '';
+            }
+          }
+          return next;
+        });
+        if (!lineItemsDirty) {
+          setLineItemsForm(
+            extData.lineItems.map((li) => ({
+              description: li.description ?? '',
+              quantity: li.quantity ?? '',
+              unit_price: li.unit_price ?? '',
+              amount: li.amount ?? '',
+            })),
+          );
         }
-        setFormState(initial);
-        setLineItemsForm(
-          extData.lineItems.map((li) => ({
-            description: li.description ?? '',
-            quantity: li.quantity ?? '',
-            unit_price: li.unit_price ?? '',
-            amount: li.amount ?? '',
-          })),
-        );
       } catch {
         setExtraction(null);
       }
@@ -183,10 +192,18 @@ export default function DocumentReviewPage() {
     setBanner(null);
     try {
       const payload: Record<string, unknown> = {};
-      for (const f of PIN_FIELDS) {
-        payload[f.key] = overrides && f.key in overrides ? overrides[f.key] : formState[f.key]?.trim() || null;
+      if (extraction?.version) {
+        payload.expectedVersion = extraction.version;
       }
-      if (lineItemsForm.length > 0) {
+      // LL-U01 & LL-D03: Diff-only PATCH — send ONLY changed or explicitly overridden fields
+      for (const f of PIN_FIELDS) {
+        if (overrides && f.key in overrides) {
+          payload[f.key] = overrides[f.key];
+        } else if (dirtyFields.has(f.key)) {
+          payload[f.key] = formState[f.key]?.trim() || null;
+        }
+      }
+      if (lineItemsDirty && lineItemsForm.length > 0) {
         payload.line_items = lineItemsForm;
       }
       if (reason) payload.reason = reason;
@@ -196,6 +213,8 @@ export default function DocumentReviewPage() {
         body: JSON.stringify(payload),
       });
       setExtraction(updated);
+      setDirtyFields(new Set());
+      setLineItemsDirty(false);
       setBanner({ type: 'ok', text: 'Corrections saved, audited, and re-validated.' });
       loadData();
     } catch (err) {
@@ -512,7 +531,11 @@ export default function DocumentReviewPage() {
                             <input
                               type="text"
                               value={formState[f.key] ?? ''}
-                              onChange={(e) => setFormState((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setFormState((prev) => ({ ...prev, [f.key]: v }));
+                                setDirtyFields((prev) => new Set(prev).add(f.key));
+                              }}
                               placeholder="null"
                               className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white ${
                                 f.mono ? 'font-mono' : ''

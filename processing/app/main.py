@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import hmac
 import logging
 import time
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
@@ -43,6 +44,17 @@ async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONR
     return JSONResponse(status_code=exc.status_code, content={"error": detail})
 
 
+def require_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
+    expected = get_settings().internal_api_token.strip()
+    if not expected:
+        return
+    if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "INTERNAL_AUTH_REQUIRED", "message": "Invalid or missing X-Internal-Token.", "details": {}},
+        )
+
+
 @app.get("/health")
 async def health() -> dict[str, Any]:
     return {
@@ -61,7 +73,7 @@ async def providers() -> dict[str, Any]:
     }
 
 
-@app.post("/inspect")
+@app.post("/inspect", dependencies=[Depends(require_internal_token)])
 async def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
     data = await file.read()
     try:
@@ -78,7 +90,7 @@ async def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
         ) from exc
 
 
-@app.post("/parse", response_model=ParseResponse)
+@app.post("/parse", response_model=ParseResponse, dependencies=[Depends(require_internal_token)])
 async def parse_endpoint(
     file: UploadFile = File(...),
     document_id: str | None = Form(default=None),
@@ -117,12 +129,12 @@ async def parse_endpoint(
         ) from exc
 
 
-@app.post("/segment", response_model=list[DocumentSegment])
+@app.post("/segment", response_model=list[DocumentSegment], dependencies=[Depends(require_internal_token)])
 async def segment_endpoint(pages: list[ParsedPage], is_spreadsheet: bool = False) -> list[DocumentSegment]:
     return segment_pages(pages, is_spreadsheet=is_spreadsheet)
 
 
-@app.post("/extract", response_model=ExtractResponse)
+@app.post("/extract", response_model=ExtractResponse, dependencies=[Depends(require_internal_token)])
 async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
     t0 = time.perf_counter()
     doc_class, class_conf = classify_text(req.text)
@@ -177,7 +189,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
     )
 
 
-@app.post("/embed", response_model=EmbedResponse)
+@app.post("/embed", response_model=EmbedResponse, dependencies=[Depends(require_internal_token)])
 async def embed_endpoint(req: EmbedRequest) -> EmbedResponse:
     provider, dim, vectors = await embed_texts(req.texts, settings=settings)
     return EmbedResponse(provider=provider, dimension=dim, vectors=vectors)

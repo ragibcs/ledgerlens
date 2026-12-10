@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -98,12 +99,12 @@ export class DocumentsController {
   }
 
   @Get(':id')
-  detail(@Param('id') id: string) {
+  detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.documentsService.getDocumentDetail(id);
   }
 
   @Get(':id/file')
-  async download(@Param('id') id: string, @Res() res: Response) {
+  async download(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const { storedPath, filename, mime } = await this.documentsService.getDocumentFilePath(id);
     const uploadDir = path.resolve(this.config.get<string>('uploadDir') || './storage/uploads');
     const resolvedPath = path.resolve(storedPath);
@@ -118,13 +119,16 @@ export class DocumentsController {
       return;
     }
     const safeName = sanitizeFilename(filename).replace(/"/g, '');
+    const isSafeInline = mime === 'application/pdf' || mime.startsWith('image/');
     res.setHeader('Content-Type', mime);
-    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', 'sandbox');
+    res.setHeader('Content-Disposition', `${isSafeInline ? 'inline' : 'attachment'}; filename="${safeName}"`);
     fs.createReadStream(resolvedPath).pipe(res);
   }
 
   @Sse(':id/events')
-  events(@Param('id') id: string): Observable<MessageEvent> {
+  events(@Param('id', ParseUUIDPipe) id: string): Observable<MessageEvent> {
     return this.jobsService.streamDocumentEvents(id);
   }
 }

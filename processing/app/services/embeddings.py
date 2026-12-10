@@ -78,7 +78,7 @@ async def embed_texts(texts: list[str], settings: Settings | None = None) -> tup
             for txt in texts:
                 resp = await client.post(
                     "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent",
-                    params={"key": cfg.gemini_api_key},
+                    headers={"x-goog-api-key": cfg.gemini_api_key, "content-type": "application/json"},
                     json={"content": {"parts": [{"text": txt[:8000]}]}},
                 )
                 resp.raise_for_status()

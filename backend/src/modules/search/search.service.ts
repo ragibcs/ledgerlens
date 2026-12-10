@@ -21,21 +21,38 @@ export class SearchService {
     private readonly logger: StructuredLogger,
   ) {}
 
+  private qdrantHeaders(): Record<string, string> {
+    const h: Record<string, string> = { 'content-type': 'application/json' };
+    const apiKey = process.env.QDRANT_API_KEY;
+    if (apiKey) h['api-key'] = apiKey;
+    return h;
+  }
+
+  private processingHeaders(): Record<string, string> {
+    const h: Record<string, string> = { 'content-type': 'application/json' };
+    const tok = process.env.INTERNAL_API_TOKEN;
+    if (tok) h['X-Internal-Token'] = tok;
+    return h;
+  }
+
   async ensureQdrantCollection(dimension = 384): Promise<void> {
     const base = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
     const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
-    try {
-      const check = await fetch(`${base}/collections/${col}`);
-      if (check.ok) return;
-      await fetch(`${base}/collections/${col}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          vectors: { size: dimension, distance: 'Cosine' },
-        }),
-      });
-    } catch (err) {
-      this.logger.warn(`Qdrant collection check skipped: ${(err as Error).message}`, 'SearchService');
+    const check = await fetch(`${base}/collections/${col}`, {
+      headers: this.qdrantHeaders(),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (check.ok) return;
+    const createResp = await fetch(`${base}/collections/${col}`, {
+      method: 'PUT',
+      headers: this.qdrantHeaders(),
+      body: JSON.stringify({
+        vectors: { size: dimension, distance: 'Cosine' },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!createResp.ok) {
+      throw new Error(`Qdrant collection create failed (${createResp.status}): ${await createResp.text()}`);
     }
   }
 
@@ -70,8 +87,9 @@ export class SearchService {
     try {
       const resp = await fetch(`${pyUrl}/embed`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: this.processingHeaders(),
         body: JSON.stringify({ document_id: documentId, texts: chunks.map((c) => c.text) }),
+        signal: AbortSignal.timeout(30000),
       });
       if (resp.ok) {
         const data = (await resp.json()) as { dimension: number; vectors: number[][] };
@@ -108,14 +126,23 @@ export class SearchService {
       await this.ensureQdrantCollection(dimension);
       const base = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
       const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
-      try {
-        await fetch(`${base}/collections/${col}/points?wait=true`, {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ points: qdrantPoints }),
-        });
-      } catch (err) {
-        this.logger.warn(`Qdrant upsert failed: ${(err as Error).message}`, { document_id: documentId });
+      // LL-R07: Delete stale Qdrant points for this document_id before upsert
+      await fetch(`${base}/collections/${col}/points/delete?wait=true`, {
+        method: 'POST',
+        headers: this.qdrantHeaders(),
+        body: JSON.stringify({
+          filter: { must: [{ key: 'document_id', match: { value: documentId } }] },
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const upsertResp = await fetch(`${base}/collections/${col}/points?wait=true`, {
+        method: 'PUT',
+        headers: this.qdrantHeaders(),
+        body: JSON.stringify({ points: qdrantPoints }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upsertResp.ok) {
+        throw new Error(`Qdrant upsert failed (${upsertResp.status}): ${await upsertResp.text()}`);
       }
     }
   }
@@ -165,6 +192,10 @@ export class SearchService {
     return { mode: 'hybrid', query: q, total: merged.length, durationMs: Date.now() - t0, results: merged };
   }
 
+  private escapeLike(val: string): string {
+    return val.replace(/[\\%_]/g, (m) => `\\${m}`);
+  }
+
   private async keywordSearch(query: SearchQuery, limit: number): Promise<Array<Record<string, unknown>>> {
     const q = (query.q || '').trim();
     const where: string[] = [];
@@ -173,14 +204,14 @@ export class SearchService {
 
     if (q) {
       where.push(
-        `(c.tsv @@ plainto_tsquery('english', $${p}) OR d.filename ILIKE $${p + 1} OR e.supplier ILIKE $${p + 1} OR e.invoice_no ILIKE $${p + 1})`,
+        `(c.tsv @@ plainto_tsquery('english', $${p}) OR d.filename ILIKE $${p + 1} ESCAPE '\\' OR e.supplier ILIKE $${p + 1} ESCAPE '\\' OR e.invoice_no ILIKE $${p + 1} ESCAPE '\\')`,
       );
-      params.push(q, `%${q}%`);
+      params.push(q, `%${this.escapeLike(q)}%`);
       p += 2;
     }
     if (query.supplier) {
-      where.push(`e.supplier ILIKE $${p++}`);
-      params.push(`%${query.supplier}%`);
+      where.push(`e.supplier ILIKE $${p++} ESCAPE '\\'`);
+      params.push(`%${this.escapeLike(query.supplier)}%`);
     }
     if (query.date_from) {
       where.push(`e.invoice_date >= $${p++}::date`);
@@ -199,21 +230,26 @@ export class SearchService {
     const rankExpr = q ? `COALESCE(ts_rank(c.tsv, plainto_tsquery('english', $1)), 0.5)` : '1.0';
     params.push(limit);
 
+    // LL-Q01: Deduplicate best chunk per document in CTE, then outer ORDER BY score DESC LIMIT n
     const res = await this.db.query(
-      `SELECT DISTINCT ON (d.id)
-         d.id AS document_id, d.filename, d.status, d.source_type, d.uploaded_at,
-         e.invoice_no, to_char(e.invoice_date, 'YYYY-MM-DD') AS invoice_date,
-         e.supplier, e.customer, e.total::text AS total, e.currency,
-         e.needs_review, e.overall_confidence::float AS confidence,
-         c.page_no, LEFT(COALESCE(c.text, ''), 240) AS snippet,
-         ${rankExpr} AS score
-       FROM documents d
-       LEFT JOIN LATERAL (
-         SELECT * FROM extractions WHERE document_id = d.id ORDER BY version DESC LIMIT 1
-       ) e ON TRUE
-       LEFT JOIN chunks c ON c.document_id = d.id
-       ${whereSql}
-       ORDER BY d.id, score DESC
+      `WITH ranked AS (
+         SELECT DISTINCT ON (d.id)
+           d.id AS document_id, d.filename, d.status, d.source_type, d.uploaded_at,
+           e.invoice_no, to_char(e.invoice_date, 'YYYY-MM-DD') AS invoice_date,
+           e.supplier, e.customer, e.total::text AS total, e.currency,
+           e.needs_review, e.overall_confidence::float AS confidence,
+           c.page_no, LEFT(COALESCE(c.text, ''), 240) AS snippet,
+           ${rankExpr} AS score
+         FROM documents d
+         LEFT JOIN LATERAL (
+           SELECT * FROM extractions WHERE document_id = d.id AND is_current = TRUE ORDER BY segment_index ASC LIMIT 1
+         ) e ON TRUE
+         LEFT JOIN chunks c ON c.document_id = d.id
+         ${whereSql}
+         ORDER BY d.id, score DESC
+       )
+       SELECT * FROM ranked
+       ORDER BY score DESC, uploaded_at DESC
        LIMIT $${p}`,
       params,
     );

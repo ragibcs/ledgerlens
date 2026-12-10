@@ -10,6 +10,7 @@ class Settings(BaseSettings):
 
     processing_port: int = 8000
     log_level: str = "INFO"
+    internal_api_token: str = ""
 
     # OCR settings
     ocr_language: str = "eng"
