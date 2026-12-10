@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Headers,
+  Optional,
   Res,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -11,6 +12,7 @@ import { ApiTags } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { Response } from 'express';
 import * as promClient from 'prom-client';
+import { ProcessingClient } from '../../common/clients/processing.client';
 import { DatabaseService } from '../../database/database.service';
 import { JobsService } from '../jobs/jobs.service';
 
@@ -36,11 +38,16 @@ function timingSafeEquals(a: string, b: string): boolean {
 export class HealthController {
   private readonly startedAt = Date.now();
 
+  private readonly processing: ProcessingClient;
+
   constructor(
     private readonly db: DatabaseService,
     private readonly config: ConfigService,
     private readonly jobs: JobsService,
-  ) {}
+    @Optional() processingClient?: ProcessingClient,
+  ) {
+    this.processing = processingClient ?? new ProcessingClient(config);
+  }
 
   @Get('health/live')
   live() {
@@ -68,14 +75,7 @@ export class HealthController {
     const queueStats = await this.jobs.getQueueStats();
     const redisUp = queueStats.status !== 'unavailable';
 
-    let processingUp = false;
-    try {
-      const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
-      const resp = await fetch(`${pyUrl}/health`, { signal: AbortSignal.timeout(3000) });
-      processingUp = resp.ok;
-    } catch {
-      processingUp = false;
-    }
+    const processingUp = await this.processing.health();
 
     let qdrantUp = false;
     try {

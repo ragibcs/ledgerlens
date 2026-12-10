@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ProcessingClient } from '../../common/clients/processing.client';
 import { DatabaseService } from '../../database/database.service';
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 
@@ -15,23 +16,21 @@ export interface SearchQuery {
 
 @Injectable()
 export class SearchService {
+  private readonly processing: ProcessingClient;
+
   constructor(
     private readonly db: DatabaseService,
     private readonly config: ConfigService,
     private readonly logger: StructuredLogger,
-  ) {}
+    @Optional() processingClient?: ProcessingClient,
+  ) {
+    this.processing = processingClient ?? new ProcessingClient(config);
+  }
 
   private qdrantHeaders(): Record<string, string> {
     const h: Record<string, string> = { 'content-type': 'application/json' };
     const apiKey = process.env.QDRANT_API_KEY;
     if (apiKey) h['api-key'] = apiKey;
-    return h;
-  }
-
-  private processingHeaders(): Record<string, string> {
-    const h: Record<string, string> = { 'content-type': 'application/json' };
-    const tok = process.env.INTERNAL_API_TOKEN;
-    if (tok) h['X-Internal-Token'] = tok;
     return h;
   }
 
@@ -83,19 +82,14 @@ export class SearchService {
     // Generate embeddings via Python processing service
     let vectors: number[][] = [];
     let dimension = 384;
-    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
     try {
-      const resp = await fetch(`${pyUrl}/embed`, {
-        method: 'POST',
-        headers: this.processingHeaders(),
-        body: JSON.stringify({ document_id: documentId, texts: chunks.map((c) => c.text) }),
-        signal: AbortSignal.timeout(30000),
+      const data = await this.processing.embed({
+        document_id: documentId,
+        texts: chunks.map((c) => c.text),
+        input_type: 'passage',
       });
-      if (resp.ok) {
-        const data = (await resp.json()) as { dimension: number; vectors: number[][] };
-        dimension = data.dimension;
-        vectors = data.vectors;
-      }
+      dimension = data.dimension;
+      vectors = data.vectors;
     } catch (err) {
       this.logger.warn(`Embedding service unavailable: ${(err as Error).message}`, { document_id: documentId });
     }
@@ -266,19 +260,11 @@ export class SearchService {
     filters: SearchQuery,
     limit: number,
   ): Promise<{ hits: Array<Record<string, unknown>>; degraded: boolean }> {
-    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
     const qdrantUrl = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
     const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
 
     try {
-      const embResp = await fetch(`${pyUrl}/embed`, {
-        method: 'POST',
-        headers: this.processingHeaders(),
-        body: JSON.stringify({ texts: [q], input_type: 'query' }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!embResp.ok) return { hits: [], degraded: true };
-      const embData = (await embResp.json()) as { vectors: number[][] };
+      const embData = await this.processing.embed({ texts: [q], input_type: 'query' });
       const vector = embData.vectors[0];
       if (!vector) return { hits: [], degraded: false };
 

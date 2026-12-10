@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import configuration from './config/configuration';
+import { ProcessingClientModule } from './common/clients/processing-client.module';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DocumentsModule } from './modules/documents/documents.module';
@@ -25,6 +26,7 @@ import { ValidationModule } from './modules/validation/validation.module';
       },
     ]),
     DatabaseModule,
+    ProcessingClientModule,
     AuthModule,
     DocumentsModule,
     ExtractionModule,

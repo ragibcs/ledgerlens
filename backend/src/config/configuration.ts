@@ -8,6 +8,7 @@ export interface AppConfig {
   qdrantUrl: string;
   qdrantCollection: string;
   processingServiceUrl: string;
+  internalApiToken?: string;
   jwtSecret: string;
   jwtExpiresIn: string;
   allowPublicRegistration: boolean;
@@ -64,6 +65,7 @@ export default (): AppConfig => {
     qdrantUrl: process.env.QDRANT_URL || 'http://localhost:6333',
     qdrantCollection: process.env.QDRANT_COLLECTION || 'ledgerlight_chunks',
     processingServiceUrl: process.env.PROCESSING_SERVICE_URL || 'http://localhost:8000',
+    internalApiToken: process.env.INTERNAL_API_TOKEN || undefined,
     jwtSecret,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
     allowPublicRegistration:
