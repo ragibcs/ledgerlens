@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
+
+from app.config import get_settings
+from app.logging_config import configure_logging
+from app.schemas import (
+    DocumentSegment,
+    EmbedRequest,
+    EmbedResponse,
+    ExtractionContract,
+    ExtractRequest,
+    ExtractResponse,
+    ParsedPage,
+    ParseResponse,
+)
+from app.services.embeddings import embed_texts
+from app.services.llm_providers import extract_with_router, list_provider_statuses
+from app.services.magic import UnsupportedFileTypeError
+from app.services.parsers import DocumentParseError, parse_document_bytes
+from app.services.segmenter import classify_text, segment_pages
+from app.services.verifier import verify_and_normalize_extraction
+
+settings = get_settings()
+configure_logging(settings.log_level)
+logger = logging.getLogger("ledgerlight.processing")
+
+app = FastAPI(
+    title="Ledgerlight Processing Service",
+    version="1.0.0",
+    description="High-performance document parsing, OCR, multi-LLM extraction, grounding verification, and embeddings.",
+)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    detail = exc.detail if isinstance(exc.detail, dict) else {"code": "HTTP_ERROR", "message": str(exc.detail), "details": {}}
+    return JSONResponse(status_code=exc.status_code, content={"error": detail})
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "ledgerlight-processing",
+        "providers": list_provider_statuses(settings),
+    }
+
+
+@app.get("/providers")
+async def providers() -> dict[str, Any]:
+    return {
+        "active_provider": settings.llm_provider,
+        "fallback_order": settings.fallback_chain(),
+        "providers": list_provider_statuses(settings),
+    }
+
+
+@app.post("/parse", response_model=ParseResponse)
+async def parse_endpoint(
+    file: UploadFile = File(...),
+    document_id: str | None = Form(default=None),
+    job_id: str | None = Form(default=None),
+    start_page: int | None = Form(default=None),
+    end_page: int | None = Form(default=None),
+) -> ParseResponse:
+    data = await file.read()
+    try:
+        res = parse_document_bytes(
+            data=data,
+            filename=file.filename or "upload",
+            document_id=document_id,
+            start_page=start_page,
+            end_page=end_page,
+        )
+        logger.info(
+            "Parsed document",
+            extra={
+                "document_id": document_id,
+                "job_id": job_id,
+                "stage": "parse",
+                "duration_ms": res.duration_ms,
+            },
+        )
+        return res
+    except UnsupportedFileTypeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "UNSUPPORTED_FILE_TYPE", "message": str(exc), "details": {}},
+        ) from exc
+    except DocumentParseError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_PARSE_ERROR", "message": str(exc), "details": {}},
+        ) from exc
+
+
+@app.post("/segment", response_model=list[DocumentSegment])
+async def segment_endpoint(pages: list[ParsedPage], is_spreadsheet: bool = False) -> list[DocumentSegment]:
+    return segment_pages(pages, is_spreadsheet=is_spreadsheet)
+
+
+@app.post("/extract", response_model=ExtractResponse)
+async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
+    t0 = time.perf_counter()
+    doc_class, class_conf = classify_text(req.text)
+
+    if doc_class == "non_invoice" and not req.force_extract:
+        duration_ms = int((time.perf_counter() - t0) * 1000)
+        return ExtractResponse(
+            document_id=req.document_id,
+            document_class="non_invoice",
+            classification_confidence=round(class_conf, 4),
+            provider_used="classifier_skip",
+            model_used="deterministic-classifier",
+            extraction=ExtractionContract(),
+            unverified_fields=[],
+            duration_ms=duration_ms,
+        )
+
+    try:
+        raw_contract, provider_used, model_used = await extract_with_router(
+            text=req.text,
+            requested_provider=req.provider,
+            requested_model=req.model,
+            settings=settings,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "LLM_EXTRACTION_FAILED", "message": str(exc), "details": {}},
+        ) from exc
+
+    verified, unverified = verify_and_normalize_extraction(raw_contract, req.text)
+    duration_ms = int((time.perf_counter() - t0) * 1000)
+    logger.info(
+        "Extracted invoice",
+        extra={
+            "document_id": req.document_id,
+            "job_id": req.job_id,
+            "stage": "extract",
+            "provider": provider_used,
+            "duration_ms": duration_ms,
+        },
+    )
+    return ExtractResponse(
+        document_id=req.document_id,
+        document_class=doc_class,  # type: ignore[arg-type]
+        classification_confidence=round(class_conf, 4),
+        provider_used=provider_used,
+        model_used=model_used,
+        extraction=verified,
+        unverified_fields=unverified,
+        duration_ms=duration_ms,
+    )
+
+
+@app.post("/embed", response_model=EmbedResponse)
+async def embed_endpoint(req: EmbedRequest) -> EmbedResponse:
+    provider, dim, vectors = await embed_texts(req.texts, settings=settings)
+    return EmbedResponse(provider=provider, dimension=dim, vectors=vectors)

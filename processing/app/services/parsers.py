@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+import hashlib
+import time
+from io import BytesIO
+from typing import Any
+
+import pandas as pd
+import pymupdf as fitz  # PyMuPDF
+from PIL import Image, ImageSequence, UnidentifiedImageError
+
+from app.config import get_settings
+from app.schemas import ParsedPage, ParseResponse
+from app.services.magic import detect_mime_from_bytes
+from app.services.ocr import run_ocr
+
+
+class DocumentParseError(ValueError):
+    """Raised when a document is corrupted, password-protected, or unreadable."""
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def parse_pdf(
+    data: bytes,
+    start_page: int | None = None,
+    end_page: int | None = None,
+) -> tuple[str, list[ParsedPage], bool, int]:
+    """Stream-parse a PDF page by page, running OCR only on pages without a text layer."""
+    settings = get_settings()
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise DocumentParseError(f"Corrupted or unreadable PDF: {exc}") from exc
+
+    try:
+        if doc.is_encrypted:
+            raise DocumentParseError("PDF is password-protected and cannot be processed.")
+
+        total_pages = doc.page_count
+        if total_pages == 0:
+            raise DocumentParseError("PDF contains zero pages.")
+
+        first = max(1, start_page or 1)
+        last = min(total_pages, end_page or total_pages)
+
+        pages: list[ParsedPage] = []
+        digital_pages = 0
+        scanned_pages = 0
+
+        for pno in range(first, last + 1):
+            page = doc.load_page(pno - 1)
+            raw_text = (page.get_text("text") or "").strip()
+
+            if len(raw_text) >= settings.min_digital_text_chars:
+                digital_pages += 1
+                pages.append(
+                    ParsedPage(
+                        page_no=pno,
+                        page_hash=_sha256_text(raw_text),
+                        text=raw_text,
+                        ocr_used=False,
+                        ocr_confidence=1.0,
+                        metadata={"width": page.rect.width, "height": page.rect.height},
+                    )
+                )
+            else:
+                # Render only this page into memory for OCR (never whole PDF)
+                pix = page.get_pixmap(dpi=settings.ocr_dpi)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                ocr_res = run_ocr(img, lang=settings.ocr_language)
+                combined_text = ocr_res.text if len(ocr_res.text) > len(raw_text) else raw_text
+                scanned_pages += 1
+                pages.append(
+                    ParsedPage(
+                        page_no=pno,
+                        page_hash=_sha256_text(combined_text or f"empty-page-{pno}"),
+                        text=combined_text,
+                        ocr_used=True,
+                        ocr_confidence=ocr_res.confidence,
+                        metadata={"width": page.rect.width, "height": page.rect.height},
+                    )
+                )
+
+        if scanned_pages == 0:
+            source_type = "pdf_digital"
+        elif digital_pages == 0:
+            source_type = "pdf_scanned"
+        else:
+            source_type = "pdf_mixed"
+
+        return source_type, pages, scanned_pages > 0, total_pages
+    finally:
+        doc.close()
+
+
+def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], bool]:
+    """Parse JPEG, PNG, or multi-frame TIFF using OpenCV preprocessing + Tesseract OCR."""
+    settings = get_settings()
+    try:
+        img = Image.open(BytesIO(data))
+        img.load()
+    except (UnidentifiedImageError, OSError, Exception) as exc:
+        raise DocumentParseError(f"Corrupted or unreadable image: {exc}") from exc
+
+    pages: list[ParsedPage] = []
+    if mime == "image/tiff":
+        for idx, frame in enumerate(ImageSequence.Iterator(img), start=1):
+            ocr_res = run_ocr(frame.copy(), lang=settings.ocr_language)
+            pages.append(
+                ParsedPage(
+                    page_no=idx,
+                    page_hash=_sha256_text(ocr_res.text or f"tiff-frame-{idx}"),
+                    text=ocr_res.text,
+                    ocr_used=True,
+                    ocr_confidence=ocr_res.confidence,
+                    metadata={"width": frame.width, "height": frame.height, "frame": idx},
+                )
+            )
+        return "tiff", pages, True
+
+    ocr_res = run_ocr(img, lang=settings.ocr_language)
+    pages.append(
+        ParsedPage(
+            page_no=1,
+            page_hash=_sha256_text(ocr_res.text or "image-1"),
+            text=ocr_res.text,
+            ocr_used=True,
+            ocr_confidence=ocr_res.confidence,
+            metadata={"width": img.width, "height": img.height},
+        )
+    )
+    return "image", pages, True
+
+
+def _dataframe_to_text(df: pd.DataFrame, sheet_name: str) -> tuple[str, list[dict[str, Any]]]:
+    cleaned = df.dropna(how="all").fillna("")
+    rows: list[dict[str, Any]] = []
+    lines: list[str] = [f"Sheet: {sheet_name}"]
+    cols = [str(c).strip() for c in cleaned.columns]
+    lines.append(" | ".join(cols))
+    for _, row in cleaned.iterrows():
+        record = {str(col).strip(): str(row[col]).strip() for col in cleaned.columns}
+        rows.append(record)
+        lines.append(" | ".join(record.values()))
+    return "\n".join(lines), rows
+
+
+def parse_spreadsheet(data: bytes, mime: str) -> tuple[str, list[ParsedPage], list[dict[str, Any]]]:
+    """Parse XLSX, XLS, or CSV across all sheets into pages + structured rows."""
+    pages: list[ParsedPage] = []
+    all_rows: list[dict[str, Any]] = []
+
+    try:
+        if mime == "text/csv":
+            try:
+                df = pd.read_csv(BytesIO(data), dtype=str)
+            except UnicodeDecodeError:
+                df = pd.read_csv(BytesIO(data), dtype=str, encoding="latin-1")
+            text, rows = _dataframe_to_text(df, "CSV")
+            pages.append(
+                ParsedPage(
+                    page_no=1,
+                    page_hash=_sha256_text(text),
+                    text=text,
+                    ocr_used=False,
+                    ocr_confidence=1.0,
+                    sheet_name="CSV",
+                    metadata={"row_count": len(rows), "columns": list(df.columns)},
+                )
+            )
+            return "csv", pages, rows
+
+        engine = "openpyxl" if "spreadsheetml" in mime else "xlrd"
+        source_type = "xlsx" if engine == "openpyxl" else "xls"
+        excel = pd.ExcelFile(BytesIO(data), engine=engine)
+        for idx, sheet_name in enumerate(excel.sheet_names, start=1):
+            df = pd.read_excel(excel, sheet_name=sheet_name, dtype=str)
+            text, rows = _dataframe_to_text(df, str(sheet_name))
+            for r in rows:
+                r["_sheet"] = str(sheet_name)
+            all_rows.extend(rows)
+            pages.append(
+                ParsedPage(
+                    page_no=idx,
+                    page_hash=_sha256_text(text),
+                    text=text,
+                    ocr_used=False,
+                    ocr_confidence=1.0,
+                    sheet_name=str(sheet_name),
+                    metadata={"row_count": len(rows), "columns": list(df.columns)},
+                )
+            )
+        if not pages:
+            raise DocumentParseError("Spreadsheet contains no readable sheets.")
+        return source_type, pages, all_rows
+    except DocumentParseError:
+        raise
+    except Exception as exc:
+        raise DocumentParseError(f"Corrupted or unreadable spreadsheet: {exc}") from exc
+
+
+def parse_document_bytes(
+    data: bytes,
+    filename: str = "",
+    document_id: str | None = None,
+    start_page: int | None = None,
+    end_page: int | None = None,
+) -> ParseResponse:
+    t0 = time.perf_counter()
+    mime = detect_mime_from_bytes(data, filename)
+
+    spreadsheet_rows: list[dict[str, Any]] = []
+    if mime == "application/pdf":
+        source_type, pages, ocr_used, page_count = parse_pdf(data, start_page, end_page)
+    elif mime in ("image/jpeg", "image/png", "image/tiff"):
+        source_type, pages, ocr_used = parse_image_or_tiff(data, mime)
+        page_count = len(pages)
+    elif mime in (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "text/csv",
+    ):
+        source_type, pages, spreadsheet_rows = parse_spreadsheet(data, mime)
+        ocr_used = False
+        page_count = len(pages)
+    else:
+        raise DocumentParseError(f"Unsupported MIME type: {mime}")
+
+    duration_ms = int((time.perf_counter() - t0) * 1000)
+    return ParseResponse(
+        document_id=document_id,
+        detected_mime=mime,
+        source_type=source_type,  # type: ignore[arg-type]
+        page_count=page_count,
+        ocr_used=ocr_used,
+        pages=pages,
+        spreadsheet_rows=spreadsheet_rows,
+        duration_ms=duration_ms,
+    )
