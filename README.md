@@ -1,0 +1,177 @@
+# Ledgerlight — AI-Powered Document Intelligence System
+
+> **A ledger, lit from the side.**  
+> Production-grade invoice ingestion, OCR, multi-LLM structured extraction, exact Decimal validation, audited human review with **Source Pins**, and hybrid keyword + semantic search.
+
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-16201B.svg)](LICENSE)
+
+---
+
+## Highlights
+
+- **Multi-Format Ingestion**: Digital & scanned PDFs (PyMuPDF + OpenCV deskew/denoise/adaptive-threshold + Tesseract OCR), JPG, PNG, multi-frame TIFF, XLSX, XLS, and CSV — strictly validated by **magic bytes** (never trusting file extensions).
+- **Multi-Provider LLM Router**: First-class structured JSON extraction across **Anthropic Claude**, **OpenAI**, **Google Gemini**, **Groq**, any **OpenAI-Compatible** server (**Ollama**, **vLLM**, **OpenRouter**, **Together**, **DeepSeek**, **LM Studio**), and an offline deterministic **Heuristic** fallback — with automatic retry, exponential backoff, and configurable fallback chains.
+- **Zero-Hallucination Grounding**: Every extracted field returns `{ value, confidence, source }` and is verified against the parsed/OCR source text. Unverified values are automatically nulled and flagged for review.
+- **Exact Monetary Arithmetic**: `Decimal` in Python, `decimal.js` in NestJS, and `NUMERIC(18,4)` in PostgreSQL — **never floating-point** for money.
+- **11-Rule Validation Engine**: Detects `MISSING_FIELD`, `INVALID_NUMBER`, `LINE_TOTAL_MISMATCH`, `SUBTOTAL_MISMATCH`, `TOTAL_MISMATCH`, `DUPLICATE_INVOICE`, `DUPLICATE_FILE`, `INVALID_DATE`, `INVALID_CURRENCY`, `CROSS_DOC_MISMATCH` (PDF↔PDF and PDF↔Excel/CSV), and `LOW_CONFIDENCE`.
+- **Scalable Background Pipeline**: Redis + BullMQ workers with bounded concurrency, page-level fan-out/fan-in (`FlowProducer`) for large PDFs, page-hash caching, live SSE progress events, and full error-preserving job reprocessing.
+- **Hybrid Search**: Combines PostgreSQL `tsvector` full-text search with Qdrant dense vector similarity via **Reciprocal Rank Fusion (RRF)**, plus supplier, date range, and `needs_review` filters.
+- **Ledgerlight UI (Desktop 1440px & Mobile 390px)**: Built directly from the Ledgerlight design system (`docs/design/system.dc.html`), featuring numbered **Source Pins** that highlight verbatim extracted evidence in `#F6C945` yellow directly on the document.
+
+---
+
+## Architecture
+
+```text
+Next.js 15 UI (Desktop 1440 / Mobile 390)
+        │  REST + SSE
+        ▼
+NestJS API Gateway (Auth, Validation, Search, Swagger)
+        │  enqueue                    │
+        ▼                             ▼
+Redis 7 (BullMQ Flows)          PostgreSQL 16 (NUMERIC(18,4) + tsvector)
+        │                             ▲
+        ▼                             │
+NestJS BullMQ Workers ────────────────┼──► Qdrant (Vector Search)
+        │  Internal HTTP
+        ▼
+Python FastAPI Processing Service (PyMuPDF · OpenCV · Tesseract · pandas)
+        │
+        ▼
+Multi-Provider LLM Router (Claude · OpenAI · Gemini · Groq · OpenAI-Compatible · Heuristic)
+```
+
+See [docs/architecture.md](docs/architecture.md) for Mermaid diagrams and [docs/schema.sql](docs/schema.sql) for the full PostgreSQL DDL.
+
+---
+
+## Multi-Provider LLM Configuration
+
+Copy `.env.example` to `.env` and configure any provider(s) you want. Set `LLM_PROVIDER=auto` to automatically use the first configured provider in `LLM_FALLBACK_ORDER`:
+
+| `LLM_PROVIDER` | Provider | Required Env Vars | Default Model |
+|---|---|---|---|
+| `anthropic` | Anthropic Claude | `ANTHROPIC_API_KEY` | `claude-3-5-sonnet-latest` |
+| `openai` | OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` |
+| `gemini` | Google Gemini | `GEMINI_API_KEY` | `gemini-2.5-flash` |
+| `groq` | Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| `openai_compatible` | Ollama / vLLM / OpenRouter / Together / DeepSeek | `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY` | `qwen2.5:14b` |
+| `heuristic` | Built-in deterministic offline extractor | *(none)* | `ledgerlight-heuristic-v1` |
+| `auto` | Fallback chain (`LLM_FALLBACK_ORDER`) | Any of the above | First configured |
+
+You can also override the provider and model per-upload or per-reprocess from the UI or REST API (`provider`, `model`).
+
+---
+
+## Quick Start (Docker Compose)
+
+```bash
+cp .env.example .env
+# (Optional) Add your ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, or Ollama URL in .env
+docker compose up --build
+```
+
+Services started:
+- **Frontend UI**: `http://localhost:3000` (Default dev login: `admin@ledgerlight.local` / `ChangeMe123!`)
+- **Backend API**: `http://localhost:4000/api/v1`
+- **OpenAPI / Swagger Docs**: `http://localhost:4000/api/docs`
+- **Python Processing Service**: `http://localhost:8000/docs`
+- **Qdrant Dashboard**: `http://localhost:6333/dashboard`
+
+---
+
+## Local Development & Tests
+
+### 1. Python Processing Service
+```bash
+cd processing
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest -v
+ruff check app tests
+uvicorn app.main:app --reload --port 8000
+```
+
+### 2. NestJS Backend
+```bash
+cd backend
+npm install
+npm run build
+npm test
+npm run start:dev
+```
+
+### 3. Next.js Frontend
+```bash
+cd frontend
+npm install
+npm run lint
+npm run build
+npm run dev
+```
+
+### 4. Measured Evaluation Benchmark
+```bash
+processing/.venv/bin/python eval/run_eval.py
+```
+
+---
+
+## REST API Summary
+
+All endpoints are prefixed with `/api/v1` and return consistent errors `{ "error": { "code", "message", "details" } }`:
+
+- `POST /auth/login`, `POST /auth/register`, `GET /auth/me`
+- `POST /documents` — multi-file upload (magic-byte verified), returns `documentId` + `jobId`
+- `GET /documents` — paginated list with `status`, `source_type`, `q` filters
+- `GET /documents/stats/summary` — dashboard KPI counts & queue health
+- `GET /documents/:id` — document metadata, parsed pages, processing history
+- `GET /documents/:id/file` — stream original file
+- `GET /documents/:id/events` — Server-Sent Events (SSE) live processing progress
+- `GET /documents/:id/extraction` — structured fields, line items, validation issues, audit log
+- `PATCH /documents/:id/extraction` — manual inline correction (audited in `corrections` + re-validated)
+- `POST /documents/:id/approve` — approve document and resolve issues
+- `GET /documents/:id/validation` — validation report
+- `POST /documents/:id/reprocess` — re-enqueue failed or completed document (with optional LLM provider/model override)
+- `GET /search?q=&mode=keyword|semantic|hybrid&supplier=&date_from=&date_to=&needs_review=`
+- `GET /jobs`, `GET /jobs/stats`
+- `GET /health`, `GET /metrics`
+
+---
+
+## Measured Evaluation Results
+
+Measured by running `eval/run_eval.py` across a 60-document benchmark (full details and honest limitations in [eval/report.md](eval/report.md)):
+
+| Metric | Measured Result |
+|---|---|
+| Dataset | 60 docs (35 clean PDFs, 10 error-injected, 5 CSV/XLSX, 5 non-invoices, 5 failure cases) |
+| Provider measured (offline CI) | `heuristic` |
+| Avg / p95 processing time per doc | `2.15 ms` / `4.03 ms` |
+| Pipeline success rate (valid docs) | `55/55 (100.0%)` |
+| Malformed / corrupted failure catch rate | `5/5 (100.0%)` |
+| Validation catch rate on injected errors | `10/10 (100.0%)` |
+| Non-invoice classifier skip rate | `5/5 (100.0%)` |
+| Per-field exact match (35 clean PDFs) | `100.0%` across all 8 invoice fields + line-item count |
+
+Automated test suites verified:
+- **Python (`pytest`)**: 15/15 passed, `ruff check` clean
+- **Backend (`jest` + `supertest`)**: 3 suites, 12/12 passed, `tsc` strict build clean
+- **Frontend (`next build`)**: TypeScript strict check + production build clean (9/9 routes)
+
+---
+
+## Documentation & Design
+
+- [Architecture](docs/architecture.md)
+- [PostgreSQL Schema](docs/schema.sql)
+- [Design System & Artboards](docs/design/README.md)
+- [AI Prompts Log](docs/ai-prompts.md)
+- [AI-Assisted Development Disclosure](docs/ai-disclosure.md)
+- [Measured Evaluation Report](eval/report.md)
+
+---
+
+## License
+
+This project is licensed under the **PolyForm Noncommercial License 1.0.0**. See [LICENSE](LICENSE) for the complete license text.

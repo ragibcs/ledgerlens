@@ -131,15 +131,15 @@ Responsive rules: desktop = sidebar + split view; mobile = bottom nav + stacked 
 
 ## 10. Deliverables Checklist
 
-- [ ] Git repo
-- [ ] README + setup
-- [ ] Architecture diagram + DB schema
-- [ ] Working backend + frontend
-- [ ] PDF / image / Excel / CSV pipelines
-- [ ] Automated tests + results
-- [ ] Evaluation report (real metrics)
+- [x] Git repo
+- [x] README + setup
+- [x] Architecture diagram + DB schema
+- [x] Working backend + frontend
+- [x] PDF / image / Excel / CSV pipelines
+- [x] Automated tests + results
+- [x] Evaluation report (real metrics)
 - [ ] Recorded walkthrough
-- [ ] AI prompts + AI-assisted development disclosure
+- [x] AI prompts + AI-assisted development disclosure
 
 ## 11. Risks
 
