@@ -11,8 +11,11 @@ def test_health_and_providers() -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["status"] == "ok"
-    names = {p["name"] for p in body["providers"]}
+    assert body == {"status": "ok"}
+
+    prov = client.get("/providers")
+    assert prov.status_code == 200
+    names = {p["name"] for p in prov.json()["providers"]}
     assert {"anthropic", "openai", "gemini", "groq", "openai_compatible", "heuristic"} <= names
 
 
