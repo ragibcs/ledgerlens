@@ -116,7 +116,16 @@ def _parse_contract_json(raw: str) -> ExtractionContract:
     cleaned = _strip_json_fences(raw)
     data = json.loads(cleaned)
     # Coerce numeric values to strings so Decimal precision is preserved
-    for key in ("invoice_number", "invoice_date", "supplier_name", "customer_name", "subtotal", "tax", "total", "currency"):
+    for key in (
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "customer_name",
+        "subtotal",
+        "tax",
+        "total",
+        "currency",
+    ):
         entry = data.get(key)
         if isinstance(entry, dict) and entry.get("value") is not None:
             entry["value"] = str(entry["value"])
@@ -138,7 +147,9 @@ class LLMProvider(ABC):
     def default_model(self, settings: Settings) -> str: ...
 
     @abstractmethod
-    async def extract(self, text: str, settings: Settings, model: str | None = None) -> tuple[ExtractionContract, str]: ...
+    async def extract(
+        self, text: str, settings: Settings, model: str | None = None
+    ) -> tuple[ExtractionContract, str]: ...
 
 
 class AnthropicProvider(LLMProvider):
@@ -150,14 +161,18 @@ class AnthropicProvider(LLMProvider):
     def default_model(self, settings: Settings) -> str:
         return settings.anthropic_model
 
-    async def extract(self, text: str, settings: Settings, model: str | None = None) -> tuple[ExtractionContract, str]:
+    async def extract(
+        self, text: str, settings: Settings, model: str | None = None
+    ) -> tuple[ExtractionContract, str]:
         chosen = model or self.default_model(settings)
         # LL-G03: Native Anthropic forced tool_use with strict input_schema + prompt caching
         payload = {
             "model": chosen,
             "max_tokens": 4096,
             "temperature": settings.llm_temperature,
-            "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            "system": [
+                {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
+            ],
             "tools": [
                 {
                     "name": "emit_invoice_extraction",
@@ -166,7 +181,12 @@ class AnthropicProvider(LLMProvider):
                 }
             ],
             "tool_choice": {"type": "tool", "name": "emit_invoice_extraction"},
-            "messages": [{"role": "user", "content": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>"}],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>",
+                }
+            ],
         }
         client = get_http_client(settings.llm_timeout_seconds)
         resp = await client.post(
@@ -185,7 +205,9 @@ class AnthropicProvider(LLMProvider):
             if block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
                 return _parse_contract_json(json.dumps(block["input"])), chosen
         content = "".join(
-            block.get("text", "") for block in body.get("content", []) if block.get("type") == "text"
+            block.get("text", "")
+            for block in body.get("content", [])
+            if block.get("type") == "text"
         )
         return _parse_contract_json(content), chosen
 
@@ -199,7 +221,9 @@ class OpenAIChatBaseProvider(LLMProvider):
     def _api_key(self, settings: Settings) -> str:
         raise NotImplementedError
 
-    async def extract(self, text: str, settings: Settings, model: str | None = None) -> tuple[ExtractionContract, str]:
+    async def extract(
+        self, text: str, settings: Settings, model: str | None = None
+    ) -> tuple[ExtractionContract, str]:
         chosen = model or self.default_model(settings)
         url = self._base_url(settings).rstrip("/") + "/chat/completions"
         headers: dict[str, str] = {"content-type": "application/json"}
@@ -213,7 +237,10 @@ class OpenAIChatBaseProvider(LLMProvider):
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>"},
+                {
+                    "role": "user",
+                    "content": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>",
+                },
             ],
         }
         client = get_http_client(settings.llm_timeout_seconds)
@@ -281,12 +308,23 @@ class GeminiProvider(LLMProvider):
     def default_model(self, settings: Settings) -> str:
         return settings.gemini_model
 
-    async def extract(self, text: str, settings: Settings, model: str | None = None) -> tuple[ExtractionContract, str]:
+    async def extract(
+        self, text: str, settings: Settings, model: str | None = None
+    ) -> tuple[ExtractionContract, str]:
         chosen = model or self.default_model(settings)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{chosen}:generateContent"
         payload = {
             "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": [{"role": "user", "parts": [{"text": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>"}]}],
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "text": f"Extract invoice fields from:\n\n<document>\n{text[:32000]}\n</document>"
+                        }
+                    ],
+                }
+            ],
             "generationConfig": {
                 "temperature": settings.llm_temperature,
                 "responseMimeType": "application/json",
@@ -319,7 +357,9 @@ class HeuristicProvider(LLMProvider):
     def default_model(self, settings: Settings) -> str:
         return "ledgerlight-heuristic-v1"
 
-    async def extract(self, text: str, settings: Settings, model: str | None = None) -> tuple[ExtractionContract, str]:
+    async def extract(
+        self, text: str, settings: Settings, model: str | None = None
+    ) -> tuple[ExtractionContract, str]:
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         contract = ExtractionContract()
 
@@ -331,7 +371,9 @@ class HeuristicProvider(LLMProvider):
         )
         if m_inv:
             val = m_inv.group(1).strip()
-            contract.invoice_number = ExtractedField(value=val, confidence=0.94, source=m_inv.group(0).strip())
+            contract.invoice_number = ExtractedField(
+                value=val, confidence=0.94, source=m_inv.group(0).strip()
+            )
 
         # 2. Invoice date
         m_date = re.search(
@@ -359,14 +401,21 @@ class HeuristicProvider(LLMProvider):
             contract.supplier_name = ExtractedField(value=val, confidence=0.90, source=val)
         elif lines:
             for ln in lines[:4]:
-                if not re.match(r"^(?:tax\s+)?invoice\b|^sheet:|^page\s+\d", ln, re.IGNORECASE) and len(ln) >= 3:
+                if (
+                    not re.match(r"^(?:tax\s+)?invoice\b|^sheet:|^page\s+\d", ln, re.IGNORECASE)
+                    and len(ln) >= 3
+                ):
                     candidate = re.split(r"\s{3,}|\bINVOICE\b", ln)[0].strip()
                     if candidate:
-                        contract.supplier_name = ExtractedField(value=candidate, confidence=0.82, source=candidate)
+                        contract.supplier_name = ExtractedField(
+                            value=candidate, confidence=0.82, source=candidate
+                        )
                         break
 
         # 4. Customer name (Bill To / Customer / Buyer)
-        m_cust = re.search(r"(?:bill\s+to|billed\s+to|customer|buyer|client)\s*[:]\s*(.+)", text, re.IGNORECASE)
+        m_cust = re.search(
+            r"(?:bill\s+to|billed\s+to|customer|buyer|client)\s*[:]\s*(.+)", text, re.IGNORECASE
+        )
         if m_cust:
             val = m_cust.group(1).strip()
             contract.customer_name = ExtractedField(value=val, confidence=0.90, source=val)
@@ -375,7 +424,9 @@ class HeuristicProvider(LLMProvider):
                 if re.match(r"^bill\s+to\b|^sold\s+to\b|^customer\b", ln, re.IGNORECASE):
                     val = lines[idx + 1].strip()
                     if val:
-                        contract.customer_name = ExtractedField(value=val, confidence=0.86, source=val)
+                        contract.customer_name = ExtractedField(
+                            value=val, confidence=0.86, source=val
+                        )
                     break
 
         # 5. Currency
@@ -384,7 +435,9 @@ class HeuristicProvider(LLMProvider):
             text,
         )
         if m_cur:
-            contract.currency = ExtractedField(value=m_cur.group(1), confidence=0.95, source=m_cur.group(1))
+            contract.currency = ExtractedField(
+                value=m_cur.group(1), confidence=0.95, source=m_cur.group(1)
+            )
         elif "$" in text:
             contract.currency = ExtractedField(value="USD", confidence=0.78, source="$")
         elif "€" in text:
@@ -399,7 +452,9 @@ class HeuristicProvider(LLMProvider):
         m_sub = re.search(r"(?:sub\s*-?\s*total)\s*[:=]?\s*" + money_pat, text, re.IGNORECASE)
         if m_sub:
             norm = normalize_decimal_str(m_sub.group(1))
-            contract.subtotal = ExtractedField(value=norm, confidence=0.92, source=m_sub.group(1).strip())
+            contract.subtotal = ExtractedField(
+                value=norm, confidence=0.92, source=m_sub.group(1).strip()
+            )
 
         m_tax = re.search(
             r"(?:vat|gst|sales\s+tax|tax)(?:\s*\(?\d+(?:\.\d+)?%\)?)?\s*[:=]?\s*" + money_pat,
@@ -408,7 +463,9 @@ class HeuristicProvider(LLMProvider):
         )
         if m_tax:
             norm = normalize_decimal_str(m_tax.group(1))
-            contract.tax = ExtractedField(value=norm, confidence=0.89, source=m_tax.group(1).strip())
+            contract.tax = ExtractedField(
+                value=norm, confidence=0.89, source=m_tax.group(1).strip()
+            )
 
         m_tot = re.search(
             r"(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|(?<!sub)(?<!sub-)(?<!sub\s)\btotal)(?:\s*\([A-Z]{3}\))?\s*[:=]?\s*"
@@ -418,7 +475,9 @@ class HeuristicProvider(LLMProvider):
         )
         if m_tot:
             norm = normalize_decimal_str(m_tot.group(1))
-            contract.total = ExtractedField(value=norm, confidence=0.93, source=m_tot.group(1).strip())
+            contract.total = ExtractedField(
+                value=norm, confidence=0.93, source=m_tot.group(1).strip()
+            )
 
         # 7. Line items: pipe-delimited or whitespace tabular lines: Description  qty  unit_price  amount
         items: list[LineItemContract] = []
@@ -426,7 +485,9 @@ class HeuristicProvider(LLMProvider):
             r"^(.{3,80}?)\s+(?:\|\s*)?(\d+(?:\.\d+)?)\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})+(?:\.\d{2,4})?|\d+(?:\.\d{2,4})?)\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})+(?:\.\d{2,4})?|\d+(?:\.\d{2,4})?)$"
         )
         for ln in lines:
-            if re.search(r"\b(subtotal|total|vat|tax|description|qty|quantity)\b", ln, re.IGNORECASE):
+            if re.search(
+                r"\b(subtotal|total|vat|tax|description|qty|quantity)\b", ln, re.IGNORECASE
+            ):
                 continue
             m_row = row_re.match(ln)
             if m_row:
@@ -504,24 +565,28 @@ async def extract_with_router(
 
     if target != "auto":
         if target not in PROVIDERS:
-            raise ValueError(f"Unknown LLM provider '{target}'. Supported: {', '.join(PROVIDERS.keys())}")
+            raise ValueError(
+                f"Unknown LLM provider '{target}'. Supported: {', '.join(PROVIDERS.keys())}"
+            )
         provider = PROVIDERS[target]
         if not provider.is_configured(cfg):
-            raise RuntimeError(f"LLM provider '{target}' is not configured (missing API key or base URL).")
+            raise RuntimeError(
+                f"LLM provider '{target}' is not configured (missing API key or base URL)."
+            )
         contract, used_model = await _invoke_with_retry(provider, text, cfg, model)
         return contract, provider.name, used_model
 
     errors: list[str] = []
     first_attempt = True
     for name in cfg.fallback_chain():
-        provider = PROVIDERS.get(name)
-        if not provider or not provider.is_configured(cfg):
+        cand = PROVIDERS.get(name)
+        if not cand or not cand.is_configured(cfg):
             continue
         try:
             chosen_model = model if (first_attempt and name != "heuristic") else None
             first_attempt = False
-            contract, used_model = await _invoke_with_retry(provider, text, cfg, chosen_model)
-            return contract, provider.name, used_model
+            contract, used_model = await _invoke_with_retry(cand, text, cfg, chosen_model)
+            return contract, cand.name, used_model
         except Exception as exc:
             logger.warning("LLM provider %s failed; trying next fallback: %s", name, exc)
             errors.append(f"{name}: {exc}")

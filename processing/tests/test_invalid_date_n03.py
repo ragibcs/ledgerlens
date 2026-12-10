@@ -6,7 +6,9 @@ from app.schemas import ExtractedField, ExtractionContract
 from app.services.verifier import normalize_date_str, verify_and_normalize_extraction
 
 
-@pytest.mark.parametrize("bad_date", ["2026-13-70", "2025-02-30", "0000-00-00", "2025-00-10", "99/99/2025"])
+@pytest.mark.parametrize(
+    "bad_date", ["2026-13-70", "2025-02-30", "0000-00-00", "2025-00-10", "99/99/2025"]
+)
 def test_n03_normalize_date_rejects_invalid_calendar_dates(bad_date: str) -> None:
     assert normalize_date_str(bad_date) is None
 
@@ -18,7 +20,9 @@ def test_n03_normalize_date_accepts_valid_dates() -> None:
 
 
 @pytest.mark.parametrize("bad_date", ["2026-13-70", "2025-02-30", "0000-00-00"])
-def test_n03_verifier_nulls_invalid_date_keeps_source_and_flags_low_confidence(bad_date: str) -> None:
+def test_n03_verifier_nulls_invalid_date_keeps_source_and_flags_low_confidence(
+    bad_date: str,
+) -> None:
     text = f"INVOICE INV-4101\nDate: {bad_date}\nTotal: 120.00 USD"
     contract = ExtractionContract(
         invoice_number=ExtractedField(value="INV-4101", confidence=0.95, source="INV-4101"),

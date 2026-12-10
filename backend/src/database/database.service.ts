@@ -114,7 +114,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           this.logger.log(`Applied migration ${file}`, 'DatabaseService');
         } catch (migErr) {
           await client.query('ROLLBACK');
-          throw new Error(`Migration ${file} failed: ${(migErr as Error).message}`);
+          throw new Error(`Migration ${file} failed: ${(migErr as Error).message}`, { cause: migErr });
         }
       }
       return appliedCount;

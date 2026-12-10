@@ -9,7 +9,14 @@ def test_g03_pooled_http_client_reused_and_schema_complete() -> None:
     c2 = get_http_client()
     assert c1 is c2
     required = set(EXTRACTION_TOOL_SCHEMA["required"])
-    assert {"invoice_number", "invoice_date", "supplier_name", "total", "currency", "line_items"} <= required
+    assert {
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "total",
+        "currency",
+        "line_items",
+    } <= required
 
 
 def test_g06_calibrate_confidence_penalizes_ungrounded_low_ocr_and_math_mismatch() -> None:

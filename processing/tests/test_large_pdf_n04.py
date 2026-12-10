@@ -21,7 +21,9 @@ def _make_300_page_pdf(dest: Path) -> None:
     doc.close()
 
 
-def test_n04_parse_by_file_path_300_page_pdf_and_blocks_traversal(tmp_path: Path, monkeypatch) -> None:
+def test_n04_parse_by_file_path_300_page_pdf_and_blocks_traversal(
+    tmp_path: Path, monkeypatch
+) -> None:
     monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
     monkeypatch.setattr(settings, "internal_api_token", "")
     pdf_path = tmp_path / "big_300.pdf"

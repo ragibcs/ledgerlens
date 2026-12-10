@@ -23,7 +23,9 @@ jobs:
       - run: npm run lint
       - run: npm test -- --coverage
       - run: npm run build
-      - run: npm audit --omit=dev --audit-level=critical
+      - name: Verify production dist entrypoints (LL-N01)
+        run: test -f dist/main.js && test -f dist/worker.js && test -f dist/modules/validation/iso4217.json && test ! -d dist/src
+      - run: npm audit --omit=dev --audit-level=high
 
   processing:
     runs-on: ubuntu-latest
@@ -36,10 +38,12 @@ jobs:
         with:
           python-version: "3.11"
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben
-      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements.lock && pip install -r requirements-dev.txt
       - run: ruff check app tests
-      - run: ruff format --check app tests || true
-      - run: pytest -v
+      - run: ruff format --check app tests
+      - run: mypy app --ignore-missing-imports
+      - run: pip-audit -r requirements.txt
+      - run: pytest -v --cov=app
       - name: Run 80-doc measured evaluation with Tesseract OCR
         working-directory: .
         run: python eval/run_eval.py
@@ -59,11 +63,40 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm audit --omit=dev --audit-level=critical
+      - run: npm audit --omit=dev --audit-level=high
 
-  docker-build:
+  docker-and-smoke:
     runs-on: ubuntu-latest
     needs: [backend, processing, frontend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build
+      - name: Build images
+        run: docker compose build
+      - name: Trivy scan backend image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ledgerlight-backend:latest
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+        continue-on-error: true
+      - name: Live prod-compose smoke test with INTERNAL_API_TOKEN (LL-N01, LL-N02, LL-N23)
+        env:
+          POSTGRES_PASSWORD: ci_pg_password_strong_12345
+          REDIS_PASSWORD: ci_redis_password_strong_12345
+          QDRANT_API_KEY: ci_qdrant_api_key_strong_12345
+          JWT_SECRET: ci_jwt_secret_must_be_at_least_32_characters_long_1234
+          SEED_ADMIN_PASSWORD: CiAdminStrongPassword123!
+          METRICS_TOKEN: ci_metrics_token_strong_12345
+          INTERNAL_API_TOKEN: ci_internal_token_strong_12345
+          CORS_ORIGINS: http://localhost:3000
+        run: |
+          docker compose up -d
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:4000/api/v1/health/live; then break; fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:4000/api/v1/health/live
+          curl -sf -c /tmp/jar -H 'Content-Type: application/json' \
+            -d '{"email":"admin@ledgerlight.local","password":"CiAdminStrongPassword123!"}' \
+            http://127.0.0.1:4000/api/v1/auth/login
+          docker compose down -v

@@ -41,7 +41,11 @@ app = FastAPI(
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
-    detail = exc.detail if isinstance(exc.detail, dict) else {"code": "HTTP_ERROR", "message": str(exc.detail), "details": {}}
+    detail = (
+        exc.detail
+        if isinstance(exc.detail, dict)
+        else {"code": "HTTP_ERROR", "message": str(exc.detail), "details": {}}
+    )
     return JSONResponse(status_code=exc.status_code, content={"error": detail})
 
 
@@ -52,7 +56,11 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
     if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(
             status_code=401,
-            detail={"code": "INTERNAL_AUTH_REQUIRED", "message": "Invalid or missing X-Internal-Token.", "details": {}},
+            detail={
+                "code": "INTERNAL_AUTH_REQUIRED",
+                "message": "Invalid or missing X-Internal-Token.",
+                "details": {},
+            },
         )
 
 
@@ -103,12 +111,20 @@ def _resolve_safe_upload_path(raw_path: str, upload_dir: str) -> Path:
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail={"code": "INVALID_FILE_PATH", "message": "file_path is outside UPLOAD_DIR.", "details": {}},
+            detail={
+                "code": "INVALID_FILE_PATH",
+                "message": "file_path is outside UPLOAD_DIR.",
+                "details": {},
+            },
         ) from exc
     if not resolved.is_file():
         raise HTTPException(
             status_code=400,
-            detail={"code": "INVALID_FILE_PATH", "message": "file_path does not exist.", "details": {}},
+            detail={
+                "code": "INVALID_FILE_PATH",
+                "message": "file_path does not exist.",
+                "details": {},
+            },
         )
     return resolved
 
@@ -133,7 +149,11 @@ def parse_endpoint(
     else:
         raise HTTPException(
             status_code=400,
-            detail={"code": "MISSING_FILE", "message": "Either file or file_path must be provided.", "details": {}},
+            detail={
+                "code": "MISSING_FILE",
+                "message": "Either file or file_path must be provided.",
+                "details": {},
+            },
         )
     try:
         res = parse_document_bytes(
@@ -165,12 +185,18 @@ def parse_endpoint(
         ) from exc
 
 
-@app.post("/segment", response_model=list[DocumentSegment], dependencies=[Depends(require_internal_token)])
-async def segment_endpoint(pages: list[ParsedPage], is_spreadsheet: bool = False) -> list[DocumentSegment]:
+@app.post(
+    "/segment", response_model=list[DocumentSegment], dependencies=[Depends(require_internal_token)]
+)
+async def segment_endpoint(
+    pages: list[ParsedPage], is_spreadsheet: bool = False
+) -> list[DocumentSegment]:
     return segment_pages(pages, is_spreadsheet=is_spreadsheet)
 
 
-@app.post("/extract", response_model=ExtractResponse, dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/extract", response_model=ExtractResponse, dependencies=[Depends(require_internal_token)]
+)
 async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
     t0 = time.perf_counter()
     doc_class, class_conf = classify_text(req.text)
@@ -229,5 +255,7 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
 
 @app.post("/embed", response_model=EmbedResponse, dependencies=[Depends(require_internal_token)])
 async def embed_endpoint(req: EmbedRequest) -> EmbedResponse:
-    provider, dim, vectors = await embed_texts(req.texts, settings=settings, input_type=req.input_type)
+    provider, dim, vectors = await embed_texts(
+        req.texts, settings=settings, input_type=req.input_type
+    )
     return EmbedResponse(provider=provider, dimension=dim, vectors=vectors)

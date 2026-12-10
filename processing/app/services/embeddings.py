@@ -26,7 +26,7 @@ def _local_hash_embed(text: str, dim: int = 384) -> list[float]:
         features.append((f"w:{tok}", 2.0))
         if len(tok) >= 3:
             for i in range(len(tok) - 2):
-                features.append((f"g:{tok[i:i+3]}", 0.5))
+                features.append((f"g:{tok[i : i + 3]}", 0.5))
 
     for feat, weight in features:
         digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
@@ -77,17 +77,24 @@ async def embed_texts(
             return "openai_compatible", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
 
     if provider == "gemini" and cfg.gemini_api_key:
-        vecs: list[list[float]] = []
+        gemini_vecs: list[list[float]] = []
         async with httpx.AsyncClient(timeout=cfg.llm_timeout_seconds) as client:
             for txt in texts:
                 resp = await client.post(
                     "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent",
-                    headers={"x-goog-api-key": cfg.gemini_api_key, "content-type": "application/json"},
+                    headers={
+                        "x-goog-api-key": cfg.gemini_api_key,
+                        "content-type": "application/json",
+                    },
                     json={"content": {"parts": [{"text": txt[:8000]}]}},
                 )
                 resp.raise_for_status()
-                vecs.append(resp.json()["embedding"]["values"])
-        return "gemini", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
+                gemini_vecs.append(resp.json()["embedding"]["values"])
+        return (
+            "gemini",
+            len(gemini_vecs[0]) if gemini_vecs else cfg.embedding_dimension,
+            gemini_vecs,
+        )
 
     if provider == "sentence_transformers":
         try:
@@ -103,7 +110,9 @@ async def embed_texts(
             vecs = [[round(float(x), 6) for x in row] for row in encoded]
             return "sentence_transformers", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
         except Exception as exc:
-            logger.warning("sentence_transformers unavailable (%s); falling back to local_hash", exc)
+            logger.warning(
+                "sentence_transformers unavailable (%s); falling back to local_hash", exc
+            )
 
     dim = cfg.embedding_dimension
     return "local_hash", dim, [_local_hash_embed(t, dim) for t in texts]

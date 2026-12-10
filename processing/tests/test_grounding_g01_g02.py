@@ -44,8 +44,20 @@ def test_g01_rejects_single_char_invoice_number() -> None:
 def test_g01_rejects_hallucinated_line_item() -> None:
     contract = ExtractionContract(
         line_items=[
-            LineItemContract(description="Container handling", quantity="4", unit_price="520.00", amount="2080.00", confidence=0.95),
-            LineItemContract(description="Imaginary widget", quantity="5", unit_price="999.00", amount="4995.00", confidence=0.99),
+            LineItemContract(
+                description="Container handling",
+                quantity="4",
+                unit_price="520.00",
+                amount="2080.00",
+                confidence=0.95,
+            ),
+            LineItemContract(
+                description="Imaginary widget",
+                quantity="5",
+                unit_price="999.00",
+                amount="4995.00",
+                confidence=0.99,
+            ),
         ]
     )
     verified, unverified = verify_and_normalize_extraction(contract, DOC_TEXT)
@@ -61,5 +73,7 @@ def test_g02_flags_ambiguous_numeric_date_03_04_2025() -> None:
     contract = ExtractionContract(
         invoice_date=ExtractedField(value="03/04/2025", confidence=0.95, source="03/04/2025"),
     )
-    verified, _ = verify_and_normalize_extraction(contract, "INVOICE Date: 03/04/2025 Total: 100.00 USD")
+    verified, _ = verify_and_normalize_extraction(
+        contract, "INVOICE Date: 03/04/2025 Total: 100.00 USD"
+    )
     assert verified.invoice_date.confidence <= 0.5
