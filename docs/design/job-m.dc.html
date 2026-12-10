@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Job detail mobile</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#17201C;background:#F5F0E6}
+*{box-sizing:border-box}
+.d{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-0.01em}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font:600 12px Inter,sans-serif;white-space:nowrap}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:#DCEBDD;color:#1F6B52}.er{background:#F7D9D0;color:#A8321F}
+.card{background:#FFFCF6;border:1px solid #E3DAC8;border-radius:16px}
+.lbl{font:600 11px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5E655D}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:64px;font:500 11px Inter,sans-serif;color:#CFC8B5;text-decoration:none}
+.tab.on{color:#F6C945}
+.ev{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:10px 14px;font-size:13px;line-height:1.45}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:4px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#F5F0E6">
+<header style="flex:none;height:60px;padding:0 16px;display:flex;align-items:center"><h1 class="d" style="margin:0;font-size:26px">Jobs</h1></header>
+<main style="flex:1;min-height:0;overflow:hidden;padding:0 16px;display:flex;flex-direction:column;gap:12px">
+<div class="card" style="padding:14px 16px;border:2px solid #A8321F;background:#FBEAE4">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px;font-weight:600">corrupted_upload.pdf</b><span class="badge er">Failed</span></div>
+<div class="m" style="font-size:12px;color:#8F2A19;margin-top:4px">J-20931 · PDF_TRUNCATED · stage: read</div>
+<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:#5a1a0d">The file looks cut off. Ask the sender for a fresh copy, then upload again.</p>
+<a href="job-m.dc.html" style="margin-top:12px;height:48px;border-radius:12px;background:#17201C;color:#FFFCF6;display:flex;align-items:center;justify-content:center;gap:8px;font:500 15px Inter,sans-serif;text-decoration:none"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8M4 4v5h5"></path></svg>Reprocess anyway</a>
+</div>
+
+<div style="display:flex;gap:6px" aria-label="Pipeline stages">
+<div style="flex:1;height:8px;border-radius:4px;background:#1F6B52"></div><div style="flex:1;height:8px;border-radius:4px;background:#A8321F"></div><div style="flex:1;height:8px;border-radius:4px;background:#E3DAC8"></div><div style="flex:1;height:8px;border-radius:4px;background:#E3DAC8"></div><div style="flex:1;height:8px;border-radius:4px;background:#E3DAC8"></div>
+</div>
+<div style="display:flex;justify-content:space-between;font-size:11px;color:#5E655D;margin-top:-6px"><span>Ingest</span><span>Read</span><span>Extract</span><span>Validate</span><span>Index</span></div>
+
+<div class="card" style="overflow:hidden;flex:1;min-height:0">
+<div style="padding:14px 14px 4px;display:flex;justify-content:space-between;align-items:baseline"><h2 class="d" style="margin:0;font-size:18px">History</h2><span class="m" style="font-size:11px;color:#5E655D">kept permanently</span></div>
+<div class="ev"><span class="dot" style="background:#1F6B52"></span><div><b style="font-weight:600">Ingest passed</b> <span class="m" style="color:#5E655D;font-size:11px">22:05:01</span><br><span style="color:#4A544E">Magic bytes say PDF. 3.4 MB.</span></div></div>
+<div class="ev"><span class="dot" style="background:#A8321F"></span><div><b style="font-weight:600">Read failed, attempt 1</b> <span class="m" style="color:#5E655D;font-size:11px">22:05:03</span><br><span style="color:#4A544E">Cannot find the cross-reference table.</span></div></div>
+<div class="ev"><span class="dot" style="background:#A8321F"></span><div><b style="font-weight:600">Read failed, attempt 2</b> <span class="m" style="color:#5E655D;font-size:11px">22:05:33</span><br><span style="color:#4A544E">Same error after 30s wait.</span></div></div>
+<div class="ev"><span class="dot" style="background:#A8321F"></span><div><b style="font-weight:600">Attempt 3 failed. Job stopped.</b> <span class="m" style="color:#5E655D;font-size:11px">22:07:03</span><br><span style="color:#4A544E">About 40% of the bytes are missing.</span></div></div>
+<div class="ev"><span class="dot" style="background:#2B559A"></span><div><b style="font-weight:600">Reprocess requested</b> <span class="m" style="color:#5E655D;font-size:11px">22:09:40</span><br><span style="color:#4A544E">By A. Karim. Old record kept.</span></div></div>
+</div>
+</main>
+<nav style="flex:none;height:72px;background:#16201B;display:flex;padding:4px 8px;margin-top:12px" aria-label="Main">
+<a class="tab" href="dash-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Home</a>
+<a class="tab" href="upload-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload</a>
+<a class="tab" href="docs-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5"></path></svg>Docs</a>
+<a class="tab" href="search-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>Search</a>
+<a class="tab on" href="job-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8M4 4v5h5M12 8v4l3 2"></path></svg>Jobs</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
