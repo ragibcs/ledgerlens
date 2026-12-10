@@ -112,7 +112,16 @@ export class DocumentsService {
 
       if (file.path) {
         sha256 = await sha256FileStream(file.path);
-        fs.renameSync(file.path, storedPath);
+        try {
+          fs.renameSync(file.path, storedPath);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code === 'EXDEV') {
+            fs.copyFileSync(file.path, storedPath);
+            fs.unlinkSync(file.path);
+          } else {
+            throw err;
+          }
+        }
       } else {
         sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
         fs.writeFileSync(storedPath, file.buffer);
