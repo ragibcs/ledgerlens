@@ -331,7 +331,7 @@ class HeuristicProvider(LLMProvider):
             contract.tax = ExtractedField(value=norm, confidence=0.89, source=m_tax.group(1).strip())
 
         m_tot = re.search(
-            r"(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|(?<!sub)total)(?:\s*\([A-Z]{3}\))?\s*[:=]?\s*"
+            r"(?:grand\s+total|total\s+due|amount\s+due|balance\s+due|(?<!sub)(?<!sub-)(?<!sub\s)\btotal)(?:\s*\([A-Z]{3}\))?\s*[:=]?\s*"
             + money_pat,
             text,
             re.IGNORECASE,
