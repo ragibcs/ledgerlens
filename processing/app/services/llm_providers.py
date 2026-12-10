@@ -184,7 +184,7 @@ class OpenAICompatibleProvider(OpenAIChatBaseProvider):
     name = "openai_compatible"
 
     def is_configured(self, settings: Settings) -> bool:
-        return bool(settings.openai_compatible_base_url.strip() and settings.openai_compatible_api_key.strip())
+        return bool(settings.openai_compatible_base_url.strip())
 
     def default_model(self, settings: Settings) -> str:
         return settings.openai_compatible_model
@@ -432,12 +432,15 @@ async def extract_with_router(
         return contract, provider.name, used_model
 
     errors: list[str] = []
+    first_attempt = True
     for name in cfg.fallback_chain():
         provider = PROVIDERS.get(name)
         if not provider or not provider.is_configured(cfg):
             continue
         try:
-            contract, used_model = await _invoke_with_retry(provider, text, cfg, model if name == target else None)
+            chosen_model = model if (first_attempt and name != "heuristic") else None
+            first_attempt = False
+            contract, used_model = await _invoke_with_retry(provider, text, cfg, chosen_model)
             return contract, provider.name, used_model
         except Exception as exc:
             logger.warning("LLM provider %s failed; trying next fallback: %s", name, exc)

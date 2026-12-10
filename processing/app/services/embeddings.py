@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 
 import httpx
 
 from app.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
+_ST_MODEL_CACHE: dict[str, object] = {}
 
 
 def _local_hash_embed(text: str, dim: int = 384) -> list[float]:
@@ -52,6 +56,22 @@ async def embed_texts(texts: list[str], settings: Settings | None = None) -> tup
             vecs = [item["embedding"] for item in sorted(data, key=lambda x: x["index"])]
             return "openai", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
 
+    if provider == "openai_compatible" and cfg.openai_compatible_base_url:
+        url = cfg.openai_compatible_base_url.rstrip("/") + "/embeddings"
+        headers: dict[str, str] = {"content-type": "application/json"}
+        if cfg.openai_compatible_api_key:
+            headers["authorization"] = f"Bearer {cfg.openai_compatible_api_key}"
+        async with httpx.AsyncClient(timeout=cfg.llm_timeout_seconds) as client:
+            resp = await client.post(
+                url,
+                headers=headers,
+                json={"model": cfg.openai_embedding_model or "nomic-embed-text", "input": texts},
+            )
+            resp.raise_for_status()
+            data = resp.json()["data"]
+            vecs = [item["embedding"] for item in sorted(data, key=lambda x: x["index"])]
+            return "openai_compatible", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
+
     if provider == "gemini" and cfg.gemini_api_key:
         vecs: list[list[float]] = []
         async with httpx.AsyncClient(timeout=cfg.llm_timeout_seconds) as client:
@@ -64,6 +84,21 @@ async def embed_texts(texts: list[str], settings: Settings | None = None) -> tup
                 resp.raise_for_status()
                 vecs.append(resp.json()["embedding"]["values"])
         return "gemini", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
+
+    if provider == "sentence_transformers":
+        try:
+            from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
+
+            model_name = "intfloat/multilingual-e5-small"
+            if model_name not in _ST_MODEL_CACHE:
+                _ST_MODEL_CACHE[model_name] = SentenceTransformer(model_name)
+            st_model = _ST_MODEL_CACHE[model_name]
+            prefixed = [f"passage: {t}" for t in texts]
+            encoded = st_model.encode(prefixed, normalize_embeddings=True)  # type: ignore[attr-defined]
+            vecs = [[round(float(x), 6) for x in row] for row in encoded]
+            return "sentence_transformers", len(vecs[0]) if vecs else cfg.embedding_dimension, vecs
+        except Exception as exc:
+            logger.warning("sentence_transformers unavailable (%s); falling back to local_hash", exc)
 
     dim = cfg.embedding_dimension
     return "local_hash", dim, [_local_hash_embed(t, dim) for t in texts]

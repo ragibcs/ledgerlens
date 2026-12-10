@@ -22,7 +22,7 @@ from app.schemas import (
 from app.services.embeddings import embed_texts
 from app.services.llm_providers import extract_with_router, list_provider_statuses
 from app.services.magic import UnsupportedFileTypeError
-from app.services.parsers import DocumentParseError, parse_document_bytes
+from app.services.parsers import DocumentParseError, inspect_document_bytes, parse_document_bytes
 from app.services.segmenter import classify_text, segment_pages
 from app.services.verifier import verify_and_normalize_extraction
 
@@ -59,6 +59,23 @@ async def providers() -> dict[str, Any]:
         "fallback_order": settings.fallback_chain(),
         "providers": list_provider_statuses(settings),
     }
+
+
+@app.post("/inspect")
+async def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
+    data = await file.read()
+    try:
+        return inspect_document_bytes(data=data, filename=file.filename or "upload")
+    except UnsupportedFileTypeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "UNSUPPORTED_FILE_TYPE", "message": str(exc), "details": {}},
+        ) from exc
+    except DocumentParseError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_PARSE_ERROR", "message": str(exc), "details": {}},
+        ) from exc
 
 
 @app.post("/parse", response_model=ParseResponse)
