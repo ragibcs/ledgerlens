@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { ChangePasswordDto, LoginDto, RegisterDto } from './auth.dto';
-import { JwtAuthGuard, Roles, RolesGuard } from './auth.guards';
+import { AllowPasswordChangeRequired, JwtAuthGuard, Roles, RolesGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 
 @ApiTags('Auth')
@@ -37,6 +37,7 @@ export class AuthController {
   @Post('logout')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @AllowPasswordChangeRequired()
   async logout(@Req() req: { user: { id: string } }, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.logout(req.user.id);
     res.clearCookie('ll_session', { path: '/' });
@@ -68,6 +69,7 @@ export class AuthController {
   @Post('change-password')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @AllowPasswordChangeRequired()
   changePassword(@Req() req: { user: { id: string } }, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(req.user.id, dto);
   }
@@ -75,6 +77,7 @@ export class AuthController {
   @Get('me')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @AllowPasswordChangeRequired()
   me(@Req() req: { user: Record<string, unknown> }) {
     return { user: req.user };
   }

@@ -46,6 +46,7 @@ export class AuthService {
       role: user.role,
       fullName: user.full_name,
       ver: user.token_version ?? 1,
+      mustChangePassword: Boolean(user.must_change_password),
     });
 
     return {
@@ -113,6 +114,7 @@ export class AuthService {
       role: user.role,
       fullName: user.full_name,
       ver: user.token_version ?? 1,
+      mustChangePassword: Boolean(user.must_change_password),
     });
     return {
       accessToken: token,
