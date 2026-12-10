@@ -37,6 +37,9 @@ export interface ExtractResponse {
   model_used: string;
   extraction: ExtractionInput;
   unverified_fields: string[];
+  harness_attempts?: number;
+  harness_corrections?: string[];
+  math_consistent?: boolean;
 }
 
 export interface EmbedResponse {
@@ -196,6 +199,7 @@ export class ProcessingClient {
       provider?: string;
       model?: string;
       force_extract?: boolean;
+      ocr_confidence?: number;
     },
     requestId?: string,
   ): Promise<ExtractResponse> {
