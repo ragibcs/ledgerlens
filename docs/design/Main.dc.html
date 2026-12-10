@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F5F0E6;--card:#FFFCF6;--line:#E3DAC8;--ink:#17201C;--ink2:#4A544E;--mute:#5E655D;--side:#16201B;--hl:#F6C945;--ok:#1F6B52;--okb:#DCEBDD;--wn:#8F4F05;--wnb:#FBE7BD;--er:#A8321F;--erb:#F7D9D0;--in:#2B559A;--inb:#DCE6F5}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#17201C;background:#F5F0E6}
+*{box-sizing:border-box}
+.d{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-0.01em}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:12px;border:1px solid #17201C;background:#FFFCF6;color:#17201C;font:500 14px Inter,sans-serif;text-decoration:none}
+.bp{background:#17201C;color:#FFFCF6}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font:600 12px Inter,sans-serif;white-space:nowrap}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:#DCEBDD;color:#1F6B52}.wn{background:#FBE7BD;color:#8F4F05}.er{background:#F7D9D0;color:#A8321F}.in{background:#DCE6F5;color:#2B559A}
+.card{background:#FFFCF6;border:1px solid #E3DAC8;border-radius:18px}
+.lbl{font:600 11px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5E655D}
+.nav{display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:12px;color:#CFC8B5;font:500 14px Inter,sans-serif;text-decoration:none}
+.nav.on{background:#26332C;color:#FFFCF6}
+.ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ft{width:40px;height:40px;border-radius:10px;background:#EDE5D3;color:#4A544E;display:flex;align-items:center;justify-content:center;font:500 11px 'JetBrains Mono',monospace;flex:none}
+.row{display:flex;align-items:center;gap:16px;padding:0 24px;height:72px;border-top:1px solid #E3DAC8;text-decoration:none;color:#17201C}
+.meter{width:64px;height:6px;border-radius:3px;background:#E3DAC8;overflow:hidden}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#F5F0E6;overflow:hidden">
+
+<aside style="width:232px;flex:none;background:#16201B;padding:24px 16px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:10px;padding:0 6px 28px">
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#F6C945"></rect><path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" stroke-width="2.4" stroke-linecap="round"></path><circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" stroke-width="2.4"></circle></svg>
+<span class="d" style="font-size:22px;color:#FFFCF6">Ledgerlight</span>
+</div>
+<nav style="display:flex;flex-direction:column;gap:4px">
+<a class="nav on" href="Main.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Overview</a>
+<a class="nav" href="upload-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload</a>
+<a class="nav" href="docs-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5"></path></svg>Documents<span class="m" style="margin-left:auto;background:#F6C945;color:#16201B;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:500">12</span></a>
+<a class="nav" href="search-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>Search</a>
+<a class="nav" href="job-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8M4 4v5h5M12 8v4l3 2"></path></svg>Jobs</a>
+</nav>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
+<div style="background:#1E2B25;border-radius:14px;padding:14px;color:#CFC8B5;font-size:13px;line-height:1.4">
+<div style="display:flex;align-items:center;gap:8px;color:#FFFCF6;font-weight:500"><span style="width:8px;height:8px;border-radius:50%;background:#6FCB9F"></span>Queue healthy</div>
+<div style="margin-top:6px">3 workers online · 0 stalled</div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+<div style="width:36px;height:36px;border-radius:50%;background:#F6C945;color:#16201B;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px">AK</div>
+<div style="color:#FFFCF6;font-size:13px;line-height:1.3"><div style="font-weight:500">A. Karim</div><div style="color:#CFC8B5">Finance ops</div></div>
+</div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+
+<header style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px">
+<div>
+<div class="lbl">Wednesday 9 December · 22:25</div>
+<h1 class="d" style="margin:8px 0 0;font-size:36px;line-height:1.15;max-width:700px">Good evening. 12 invoices want a second look.</h1>
+</div>
+<a class="btn bp" href="upload-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload invoices</a>
+</header>
+
+<section style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+<div class="card" style="padding:18px 20px;height:104px"><div class="lbl">Processed today</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="d" style="font-size:40px;line-height:1">248</span><span class="badge ok">+31 vs yesterday</span></div></div>
+<div class="card" style="padding:18px 20px;height:104px;background:#FBE7BD;border-color:#EBC878"><div class="lbl" style="color:#6F3F05">Needs review</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="d" style="font-size:40px;line-height:1;color:#4A2A03">12</span><span style="font-size:13px;color:#6F3F05;font-weight:500">5 have errors</span></div></div>
+<div class="card" style="padding:18px 20px;height:104px"><div class="lbl">Failed</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="d" style="font-size:40px;line-height:1">3</span><a href="job-d.dc.html" style="font-size:13px;color:#A8321F;font-weight:600">Reprocess all</a></div></div>
+<div class="card" style="padding:18px 20px;height:104px"><div class="lbl">Avg time per document</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="d" style="font-size:40px;line-height:1">4.8s</span><span style="font-size:13px;color:#5E655D">p95 11.2s</span></div></div>
+</section>
+
+<section class="card" style="padding:20px 28px;height:132px">
+<div style="display:flex;align-items:center;justify-content:space-between"><div class="lbl">Live pipeline · every file follows the thread</div><span class="badge in">Auto-refresh on</span></div>
+<div style="display:flex;align-items:center;margin-top:12px">
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:#17201C;color:#FFFCF6;display:flex;align-items:center;justify-content:center" class="d"><span style="font-size:20px">4</span></div><div style="font-size:13px;line-height:1.3"><b style="font-weight:600">Ingest</b><br><span style="color:#5E655D">type + hash</span></div></div>
+<div style="flex:1;border-top:2px dashed #CDBF9F;margin:0 12px"></div>
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:#17201C;color:#FFFCF6;display:flex;align-items:center;justify-content:center" class="d"><span style="font-size:20px">9</span></div><div style="font-size:13px;line-height:1.3"><b style="font-weight:600">Read</b><br><span style="color:#5E655D">PDF + OCR</span></div></div>
+<div style="flex:1;border-top:2px dashed #CDBF9F;margin:0 12px"></div>
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:#F6C945;color:#16201B;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 6px #F6C94545" class="d"><span style="font-size:20px">6</span></div><div style="font-size:13px;line-height:1.3"><b style="font-weight:600">Extract</b><br><span style="color:#5E655D">LLM fields</span></div></div>
+<div style="flex:1;border-top:2px dashed #CDBF9F;margin:0 12px"></div>
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:#17201C;color:#FFFCF6;display:flex;align-items:center;justify-content:center" class="d"><span style="font-size:20px">3</span></div><div style="font-size:13px;line-height:1.3"><b style="font-weight:600">Validate</b><br><span style="color:#5E655D">11 rules</span></div></div>
+<div style="flex:1;border-top:2px dashed #CDBF9F;margin:0 12px"></div>
+<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:#1F6B52;color:#FFFCF6;display:flex;align-items:center;justify-content:center" class="d"><span style="font-size:18px">226</span></div><div style="font-size:13px;line-height:1.3"><b style="font-weight:600">Indexed</b><br><span style="color:#5E655D">searchable</span></div></div>
+</div>
+</section>
+
+<section style="display:flex;gap:20px;flex:1;min-height:0">
+<div class="card" style="flex:1;min-width:0;overflow:hidden">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px 14px"><h2 class="d" style="margin:0;font-size:22px">Needs your eye</h2><a href="docs-d.dc.html" style="font-size:13px;font-weight:600;color:#17201C">View all 12</a></div>
+<a class="row" href="review-d.dc.html"><div class="ft">PDF</div><div style="flex:1;min-width:0"><div style="font-weight:500;font-size:14px">Atlas_Freight_INV-2291.pdf</div><div class="m" style="font-size:12px;color:#5E655D;margin-top:3px">Atlas Freight Ltd · USD 4,812.50</div></div><span class="badge er">TOTAL_MISMATCH</span><div style="display:flex;align-items:center;gap:8px;width:110px"><div class="meter"><div style="width:62%;height:100%;background:#A8321F"></div></div><span class="m" style="font-size:12px">62%</span></div></a>
+<a class="row" href="review-d.dc.html"><div class="ft">JPG</div><div style="flex:1;min-width:0"><div style="font-weight:500;font-size:14px">scan_0418.jpg</div><div class="m" style="font-size:12px;color:#5E655D;margin-top:3px">Northwind Traders · USD 920.00</div></div><span class="badge wn">LOW_CONFIDENCE</span><div style="display:flex;align-items:center;gap:8px;width:110px"><div class="meter"><div style="width:48%;height:100%;background:#A8321F"></div></div><span class="m" style="font-size:12px">48%</span></div></a>
+<a class="row" href="review-d.dc.html"><div class="ft">XLS</div><div style="flex:1;min-width:0"><div style="font-weight:500;font-size:14px">Q3_vendor_batch.xlsx</div><div class="m" style="font-size:12px;color:#5E655D;margin-top:3px">Padma Supplies · 14 rows</div></div><span class="badge wn">CROSS_DOC_MISMATCH</span><div style="display:flex;align-items:center;gap:8px;width:110px"><div class="meter"><div style="width:71%;height:100%;background:#D08A12"></div></div><span class="m" style="font-size:12px">71%</span></div></a>
+<a class="row" href="review-d.dc.html"><div class="ft">PDF</div><div style="flex:1;min-width:0"><div style="font-weight:500;font-size:14px">INV-8830.pdf</div><div class="m" style="font-size:12px;color:#5E655D;margin-top:3px">Meghna Packaging · BDT 118,400</div></div><span class="badge er">DUPLICATE_INVOICE</span><div style="display:flex;align-items:center;gap:8px;width:110px"><div class="meter"><div style="width:94%;height:100%;background:#1F6B52"></div></div><span class="m" style="font-size:12px">94%</span></div></a>
+<a class="row" href="review-d.dc.html"><div class="ft">TIF</div><div style="flex:1;min-width:0"><div style="font-weight:500;font-size:14px">receipt-rotated.tiff</div><div class="m" style="font-size:12px;color:#5E655D;margin-top:3px">Cedar &amp; Co. · EUR 76.20</div></div><span class="badge wn">MISSING_FIELD</span><div style="display:flex;align-items:center;gap:8px;width:110px"><div class="meter"><div style="width:57%;height:100%;background:#A8321F"></div></div><span class="m" style="font-size:12px">57%</span></div></a>
+</div>
+
+<div class="card" style="width:380px;flex:none;padding:18px 24px;overflow:hidden">
+<h2 class="d" style="margin:0 0 14px;font-size:22px">Activity</h2>
+<div style="display:flex;flex-direction:column;gap:14px;font-size:13px;line-height:1.4">
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:50%;background:#B7650A;margin-top:5px;flex:none"></span><div style="flex:1"><b style="font-weight:600">INV-2291</b> extracted, 2 issues found<div class="m" style="font-size:11px;color:#5E655D">22:19</div></div></div>
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:50%;background:#1F6B52;margin-top:5px;flex:none"></span><div style="flex:1"><b style="font-weight:600">Q3_vendor_batch.xlsx</b> split into 14 invoices<div class="m" style="font-size:11px;color:#5E655D">22:17</div></div></div>
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:50%;background:#2B559A;margin-top:5px;flex:none"></span><div style="flex:1">You corrected the supplier on <b style="font-weight:600">INV-8812</b>. Audit saved.<div class="m" style="font-size:11px;color:#5E655D">22:12</div></div></div>
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:50%;background:#A8321F;margin-top:5px;flex:none"></span><div style="flex:1"><b style="font-weight:600">corrupted_upload.pdf</b> could not be opened<div class="m" style="font-size:11px;color:#5E655D">22:05</div></div></div>
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:50%;background:#F6C945;margin-top:5px;flex:none"></span><div style="flex:1"><b style="font-weight:600">archive.pdf</b> page 640 of 1,000 in progress<div style="margin-top:6px;height:6px;border-radius:3px;background:#E3DAC8;overflow:hidden"><div style="width:64%;height:100%;background:#F6C945"></div></div></div></div>
+</div>
+</div>
+</section>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

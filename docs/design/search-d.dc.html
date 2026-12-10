@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#17201C;background:#F5F0E6}
+*{box-sizing:border-box}
+.d{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-0.01em}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:12px;border:1px solid #17201C;background:#FFFCF6;color:#17201C;font:500 14px Inter,sans-serif;text-decoration:none}
+.bp{background:#17201C;color:#FFFCF6}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font:600 12px Inter,sans-serif;white-space:nowrap}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:#DCEBDD;color:#1F6B52}.wn{background:#FBE7BD;color:#8F4F05}.er{background:#F7D9D0;color:#A8321F}.in{background:#DCE6F5;color:#2B559A}
+.card{background:#FFFCF6;border:1px solid #E3DAC8;border-radius:18px}
+.lbl{font:600 11px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5E655D}
+.nav{display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:12px;color:#CFC8B5;font:500 14px Inter,sans-serif;text-decoration:none}
+.nav.on{background:#26332C;color:#FFFCF6}
+.ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hl{background:rgba(246,201,69,.6);padding:1px 2px;border-radius:3px}
+.seg{display:inline-flex;height:44px;border-radius:12px;background:#EDE5D3;padding:4px;gap:2px}
+.seg a{display:flex;align-items:center;padding:0 16px;border-radius:9px;font:500 13px Inter,sans-serif;color:#4A544E;text-decoration:none}
+.seg a.on{background:#17201C;color:#FFFCF6}
+.fc{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;border:1px solid #E3DAC8;background:#FFFCF6;font:500 13px Inter,sans-serif;color:#17201C;text-decoration:none}
+.res{display:block;padding:18px 24px;border-top:1px solid #E3DAC8;text-decoration:none;color:#17201C}
+.snip{margin:8px 0 0;font-size:14px;line-height:1.55;color:#4A544E}
+.match{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font:500 11px 'JetBrains Mono',monospace;background:#EDE5D3;color:#4A544E}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#F5F0E6;overflow:hidden">
+
+<aside style="width:232px;flex:none;background:#16201B;padding:24px 16px;display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:10px;padding:0 6px 28px">
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#F6C945"></rect><path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" stroke-width="2.4" stroke-linecap="round"></path><circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" stroke-width="2.4"></circle></svg>
+<span class="d" style="font-size:22px;color:#FFFCF6">Ledgerlight</span>
+</div>
+<nav style="display:flex;flex-direction:column;gap:4px">
+<a class="nav" href="Main.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Overview</a>
+<a class="nav" href="upload-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload</a>
+<a class="nav" href="docs-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5"></path></svg>Documents<span class="m" style="margin-left:auto;background:#F6C945;color:#16201B;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:500">12</span></a>
+<a class="nav on" href="search-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>Search</a>
+<a class="nav" href="job-d.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8M4 4v5h5M12 8v4l3 2"></path></svg>Jobs</a>
+</nav>
+<div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:0 4px">
+<div style="width:36px;height:36px;border-radius:50%;background:#F6C945;color:#16201B;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px">AK</div>
+<div style="color:#FFFCF6;font-size:13px;line-height:1.3"><div style="font-weight:500">A. Karim</div><div style="color:#CFC8B5">Finance ops</div></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+<header><div class="lbl">Find anything you have read</div><h1 class="d" style="margin:8px 0 0;font-size:36px;line-height:1.15">Search</h1></header>
+
+<div style="display:flex;gap:12px;align-items:center">
+<div style="flex:1;height:56px;border-radius:16px;border:2px solid #17201C;background:#FFFCF6;display:flex;align-items:center;gap:12px;padding:0 18px"><svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg><label for="q" style="position:absolute;left:-9999px">Search query</label><input id="q" value="late fee for container storage" style="flex:1;border:0;background:transparent;font:400 17px Inter,sans-serif;color:#17201C;outline:none"></div>
+<div class="seg" role="group" aria-label="Search mode"><a href="search-d.dc.html">Keyword</a><a href="search-d.dc.html">Meaning</a><a class="on" href="search-d.dc.html">Both</a></div>
+</div>
+
+<div style="display:flex;gap:10px;align-items:center">
+<a class="fc" href="search-d.dc.html">Supplier: any</a><a class="fc" href="search-d.dc.html">Nov 1 to Dec 9</a><a class="fc" style="background:#FBE7BD;border-color:#EBC878" href="search-d.dc.html">Needs review only</a>
+<span style="margin-left:auto;font-size:13px;color:#5E655D">14 results in 0.18s</span>
+</div>
+
+<div class="card" style="flex:1;min-height:0;overflow:hidden">
+<a class="res" href="review-d.dc.html" style="border-top:0"><div style="display:flex;align-items:center;gap:10px"><span class="d" style="font-size:18px">Atlas_Freight_INV-2291.pdf</span><span class="badge wn">Needs review</span><span class="match" style="margin-left:auto">keyword + meaning · page 1</span></div><p class="snip">…container handling, customs documentation, and <span class="hl">demurrage charges for container storage</span> beyond the free 5-day period at 40.00 per day…</p></a>
+<a class="res" href="review-d.dc.html"><div style="display:flex;align-items:center;gap:10px"><span class="d" style="font-size:18px">Meghna_Pkg_INV-8830.pdf</span><span class="badge er">Duplicate</span><span class="match" style="margin-left:auto">keyword · page 2</span></div><p class="snip">…a <span class="hl">late fee</span> of 1.5% per month applies to balances unpaid after 30 days. <span class="hl">Storage</span> of pallets at buyer risk…</p></a>
+<a class="res" href="review-d.dc.html"><div style="display:flex;align-items:center;gap:10px"><span class="d" style="font-size:18px">Padma_Supplies_Sep.xlsx</span><span class="badge ok">Approved</span><span class="match" style="margin-left:auto">meaning · sheet 2, row 9</span></div><p class="snip">Row 9 · “Warehouse holding surcharge, overdue pickup” · BDT 12,000.00. Closest in meaning to your search, with no matching words.</p></a>
+<a class="res" href="review-d.dc.html"><div style="display:flex;align-items:center;gap:10px"><span class="d" style="font-size:18px">Cedar_Co_receipt.tiff</span><span class="badge wn">Missing field</span><span class="match" style="margin-left:auto">meaning · page 1</span></div><p class="snip">…<span class="hl">storage fee</span> overdue, paid at counter, EUR 76.20. Scanned image, read with OCR at 57% confidence.</p></a>
+<a class="res" href="review-d.dc.html"><div style="display:flex;align-items:center;gap:10px"><span class="d" style="font-size:18px">Brightline_Oct.pdf</span><span class="badge ok">Approved</span><span class="match" style="margin-left:auto">keyword · page 1</span></div><p class="snip">…cloud <span class="hl">storage</span> tier upgrade, prorated. No <span class="hl">late fee</span> applied this period…</p></a>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

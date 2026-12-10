@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Build outputs
+backend/dist/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Uploads & runtime data
+uploads/
+storage/
+tmp/
+*.log
+npm-debug.log*
+
+# Tests & coverage
+coverage/
+.pytest_cache/
+playwright-report/
+test-results/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Original zip archive (extracted into docs/design/)
+Ledgerlight Design-project.zip

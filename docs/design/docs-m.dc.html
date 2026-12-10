@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Documents mobile</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#17201C;background:#F5F0E6}
+*{box-sizing:border-box}
+.d{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-0.01em}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font:600 12px Inter,sans-serif;white-space:nowrap}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:#DCEBDD;color:#1F6B52}.wn{background:#FBE7BD;color:#8F4F05}.er{background:#F7D9D0;color:#A8321F}.in{background:#DCE6F5;color:#2B559A}
+.card{background:#FFFCF6;border:1px solid #E3DAC8;border-radius:16px}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:64px;font:500 11px Inter,sans-serif;color:#CFC8B5;text-decoration:none}
+.tab.on{color:#F6C945}
+.fc{flex:none;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:999px;border:1px solid #E3DAC8;background:#FFFCF6;font:500 13px Inter,sans-serif;color:#17201C;text-decoration:none}
+.fc.on{background:#17201C;color:#FFFCF6;border-color:#17201C}
+.dc{display:block;padding:14px;text-decoration:none;color:#17201C}
+.meter{height:5px;border-radius:3px;background:#E3DAC8;overflow:hidden;flex:1}
+</style>
+</helmet>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#F5F0E6">
+<header style="flex:none;height:60px;padding:0 16px;display:flex;align-items:center;justify-content:space-between"><h1 class="d" style="margin:0;font-size:26px">Documents</h1><a href="search-m.dc.html" aria-label="Search" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#17201C"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg></a></header>
+<div style="flex:none;display:flex;gap:8px;padding:0 16px 12px;overflow:hidden">
+<a class="fc on" href="docs-m.dc.html">Needs review <span class="m" style="font-size:12px">12</span></a><a class="fc" href="docs-m.dc.html">All</a><a class="fc" href="docs-m.dc.html">Failed 3</a><a class="fc" href="docs-m.dc.html">Approved</a>
+</div>
+<main style="flex:1;min-height:0;overflow:hidden;padding:0 16px;display:flex;flex-direction:column;gap:10px">
+<a class="card dc" href="review-m.dc.html" style="background:#FFF7E3">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Atlas Freight Ltd</b><span class="badge er">2 issues</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">INV-2291 · 14 Nov 2026</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:12px"><span class="m" style="font-size:16px;font-weight:500">USD 4,812.50</span><span style="display:flex;align-items:center;gap:6px;width:100px"><span class="meter"><span style="display:block;width:62%;height:100%;background:#A8321F"></span></span><span class="m" style="font-size:12px">62%</span></span></div></a>
+<a class="card dc" href="review-m.dc.html">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600">Northwind Traders</b><span class="badge wn">Low confidence</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">scan_0418.jpg · 02 Dec 2026</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:12px"><span class="m" style="font-size:16px;font-weight:500">USD 920.00</span><span style="display:flex;align-items:center;gap:6px;width:100px"><span class="meter"><span style="display:block;width:48%;height:100%;background:#A8321F"></span></span><span class="m" style="font-size:12px">48%</span></span></div></a>
+<a class="card dc" href="review-m.dc.html">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600">Padma Supplies</b><span class="badge wn">Cross-check</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">Q3_vendor_batch.xlsx · 30 Sep</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:12px"><span class="m" style="font-size:16px;font-weight:500">BDT 241,600.00</span><span style="display:flex;align-items:center;gap:6px;width:100px"><span class="meter"><span style="display:block;width:71%;height:100%;background:#D08A12"></span></span><span class="m" style="font-size:12px">71%</span></span></div></a>
+<a class="card dc" href="review-m.dc.html">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600">Meghna Packaging</b><span class="badge er">Duplicate</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">INV-8830.pdf · 18 Nov 2026</div>
+</a>
+<a class="card dc" href="review-m.dc.html">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600">Cedar &amp; Co.</b><span class="badge wn">Missing field</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">receipt-rotated.tiff · date missing</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:12px"><span class="m" style="font-size:16px;font-weight:500">EUR 76.20</span><span style="display:flex;align-items:center;gap:6px;width:100px"><span class="meter"><span style="display:block;width:57%;height:100%;background:#A8321F"></span></span><span class="m" style="font-size:12px">57%</span></span></div></a>
+<a class="card dc" href="review-m.dc.html">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;font-weight:600">Sunrise Stationers</b><span class="badge wn">Cross-check</span></div>
+<div class="m" style="font-size:12px;color:#5E655D;margin-top:4px">INV-5521.pdf · 21 Nov 2026</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:12px"><span class="m" style="font-size:16px;font-weight:500">BDT 38,900.00</span><span style="display:flex;align-items:center;gap:6px;width:100px"><span class="meter"><span style="display:block;width:74%;height:100%;background:#D08A12"></span></span><span class="m" style="font-size:12px">74%</span></span></div></a>
+</main>
+<nav style="flex:none;height:72px;background:#16201B;display:flex;padding:4px 8px" aria-label="Main">
+<a class="tab" href="dash-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Home</a>
+<a class="tab" href="upload-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload</a>
+<a class="tab on" href="docs-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5"></path></svg>Docs</a>
+<a class="tab" href="search-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>Search</a>
+<a class="tab" href="job-m.dc.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8M4 4v5h5M12 8v4l3 2"></path></svg>Jobs</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
