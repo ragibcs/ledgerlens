@@ -1,8 +1,8 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { DatabaseService } from '../../database/database.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { ChangePasswordDto, LoginDto, RegisterDto } from './auth.dto';
 
 interface UserRow {
   id: string;
@@ -10,6 +10,7 @@ interface UserRow {
   password_hash: string;
   full_name: string;
   role: string;
+  must_change_password?: boolean;
 }
 
 @Injectable()
@@ -21,7 +22,7 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const res = await this.db.query<UserRow>(
-      'SELECT id, email, password_hash, full_name, role FROM users WHERE LOWER(email) = LOWER($1)',
+      'SELECT id, email, password_hash, full_name, role, must_change_password FROM users WHERE LOWER(email) = LOWER($1)',
       [dto.email],
     );
     const user = res.rows[0];
@@ -47,8 +48,33 @@ export class AuthService {
         email: user.email,
         fullName: user.full_name,
         role: user.role,
+        mustChangePassword: Boolean(user.must_change_password),
       },
     };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException({
+        code: 'SAME_PASSWORD',
+        message: 'New password must differ from current password.',
+      });
+    }
+    const res = await this.db.query<UserRow>('SELECT id, password_hash FROM users WHERE id = $1', [userId]);
+    const user = res.rows[0];
+    if (!user) {
+      throw new UnauthorizedException({ code: 'USER_NOT_FOUND', message: 'User not found.' });
+    }
+    const ok = await bcrypt.compare(dto.currentPassword, user.password_hash);
+    if (!ok) {
+      throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Current password is incorrect.' });
+    }
+    const newHash = await bcrypt.hash(dto.newPassword, 12);
+    await this.db.query(
+      'UPDATE users SET password_hash = $2, must_change_password = FALSE, updated_at = NOW() WHERE id = $1',
+      [userId, newHash],
+    );
+    return { changed: true };
   }
 
   async register(dto: RegisterDto) {

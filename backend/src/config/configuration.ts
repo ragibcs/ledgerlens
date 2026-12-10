@@ -29,13 +29,25 @@ const INSECURE_DEFAULTS = new Set([
   'replace_with_a_long_random_secret_at_least_32_chars',
 ]);
 
+const INSECURE_PASSWORDS = new Set(['', 'ChangeMe123!', 'password', 'password123', 'admin123']);
+
 export default (): AppConfig => {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const jwtSecret = process.env.JWT_SECRET || 'dev-only-change-in-production-32chars-minimum';
+  const rawSeedPassword = process.env.SEED_ADMIN_PASSWORD;
 
   if (nodeEnv === 'production' && (INSECURE_DEFAULTS.has(jwtSecret) || jwtSecret.length < 32)) {
     throw new Error(
       'FATAL: JWT_SECRET must be set to a strong random string (>= 32 chars) in production.',
+    );
+  }
+
+  if (
+    nodeEnv === 'production' &&
+    (!rawSeedPassword || INSECURE_PASSWORDS.has(rawSeedPassword) || rawSeedPassword.length < 12)
+  ) {
+    throw new Error(
+      'FATAL: SEED_ADMIN_PASSWORD must be explicitly set to a strong password (>= 12 chars, non-default) in production.',
     );
   }
 

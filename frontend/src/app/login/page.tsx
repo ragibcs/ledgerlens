@@ -7,8 +7,10 @@ import { apiFetch, setAuth, UserProfile } from '@/lib/api';
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('admin@ledgerlight.local');
-  const [password, setPassword] = useState('ChangeMe123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [mustChange, setMustChange] = useState(false);
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -20,11 +22,32 @@ export default function LoginPage() {
     try {
       const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
       const body = mode === 'login' ? { email, password } : { email, password, fullName };
-      const res = await apiFetch<{ accessToken: string; user: UserProfile }>(endpoint, {
+      const res = await apiFetch<{ accessToken: string; user: UserProfile & { mustChangePassword?: boolean } }>(endpoint, {
         method: 'POST',
         body: JSON.stringify(body),
       });
       setAuth(res.accessToken, res.user);
+      if (res.user.mustChangePassword) {
+        setMustChange(true);
+        return;
+      }
+      router.replace('/');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: password, newPassword }),
+      });
       router.replace('/');
     } catch (err) {
       setError((err as Error).message);
@@ -99,7 +122,30 @@ export default function LoginPage() {
             <div className="rounded-btn bg-er-bg text-er px-4 py-3 text-sm font-medium">{error}</div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {mustChange ? (
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div className="rounded-btn bg-wn-bg text-wn px-4 py-3 text-xs font-medium">
+                You must set a new password (at least 12 characters) before continuing.
+              </div>
+              <div>
+                <label htmlFor="npw" className="block text-xs font-medium mb-1.5">New password</label>
+                <input
+                  id="npw"
+                  type="password"
+                  required
+                  minLength={12}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 12 characters"
+                  className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+                />
+              </div>
+              <button type="submit" disabled={loading} className="ll-btn ll-btn-primary w-full h-12 text-[15px]">
+                {loading ? 'Updating…' : 'Update password & continue'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div>
                 <label className="block text-xs font-medium mb-1.5">Full name</label>
@@ -146,7 +192,8 @@ export default function LoginPage() {
             >
               {loading ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}
             </button>
-          </form>
+            </form>
+          )}
 
           <p className="text-xs text-mute leading-relaxed">
             Access is by invitation in production. Sessions expire automatically. Ask your admin if you need a role change.

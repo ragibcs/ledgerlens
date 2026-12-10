@@ -18,3 +18,15 @@ export class RegisterDto extends LoginDto {
   @MinLength(2)
   fullName: string;
 }
+
+export class ChangePasswordDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(6)
+  currentPassword: string;
+
+  @ApiProperty({ minLength: 12 })
+  @IsString()
+  @MinLength(12)
+  newPassword: string;
+}
