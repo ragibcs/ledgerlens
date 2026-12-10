@@ -5,7 +5,7 @@
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node -e \"require('fs').copyFileSync('src/modules/validation/iso4217.json','dist/modules/validation/iso4217.json')\"",
     "start": "node dist/main.js",
     "start:worker": "node dist/worker.js",
     "start:dev": "ts-node-dev --respawn --transpile-only src/main.ts",
