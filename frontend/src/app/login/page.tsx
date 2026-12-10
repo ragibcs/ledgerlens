@@ -148,8 +148,9 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-medium mb-1.5">Full name</label>
+                <label htmlFor="fullname" className="block text-xs font-medium mb-1.5">Full name</label>
                 <input
+                  id="fullname"
                   type="text"
                   required
                   value={fullName}

@@ -44,18 +44,14 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => getStoredUser());
 
   useEffect(() => {
-    const cached = getStoredUser();
-    if (cached) {
-      setUser(cached);
-    } else {
-      apiFetch<{ user: UserProfile }>('/auth/me')
-        .then((res) => setUser(res.user))
-        .catch(() => router.replace('/login'));
-    }
-  }, [router]);
+    if (user) return;
+    apiFetch<{ user: UserProfile }>('/auth/me')
+      .then((res) => setUser(res.user))
+      .catch(() => router.replace('/login'));
+  }, [router, user]);
 
   const handleLogout = async () => {
     try {

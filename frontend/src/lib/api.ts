@@ -1,4 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 
 export interface UserProfile {
   id: string;
@@ -34,8 +34,10 @@ export interface DocumentItem {
 
 export interface ExtractedField {
   value: string | null;
-  confidence: number;
+  confidence: number | null;
   source: string | null;
+  editedBy?: string | null;
+  editedAt?: string | null;
 }
 
 export interface ValidationIssue {
@@ -115,7 +117,7 @@ export function getStoredUser(): UserProfile | null {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, _retried = false): Promise<T> {
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -127,6 +129,18 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     credentials: 'include',
   });
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      !_retried &&
+      !path.startsWith('/auth/login') &&
+      !path.startsWith('/auth/refresh') &&
+      typeof window !== 'undefined'
+    ) {
+      const ref = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      if (ref.ok) {
+        return apiFetch<T>(path, init, true);
+      }
+    }
     let msg = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -136,7 +150,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
     if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
       clearAuth();
-      window.location.href = '/login';
+      window.location.assign('/login');
     }
     throw new Error(msg);
   }

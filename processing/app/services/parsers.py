@@ -98,6 +98,18 @@ def parse_pdf(
 
             if len(raw_text) >= settings.min_digital_text_chars:
                 digital_pages += 1
+                words = [
+                    {
+                        "text": str(w[4]),
+                        "bbox": [
+                            round(float(w[0]), 1),
+                            round(float(w[1]), 1),
+                            round(float(w[2]), 1),
+                            round(float(w[3]), 1),
+                        ],
+                    }
+                    for w in (page.get_text("words") or [])[:500]
+                ]
                 pages.append(
                     ParsedPage(
                         page_no=pno,
@@ -105,7 +117,11 @@ def parse_pdf(
                         text=raw_text,
                         ocr_used=False,
                         ocr_confidence=1.0,
-                        metadata={"width": page.rect.width, "height": page.rect.height},
+                        metadata={
+                            "width": page.rect.width,
+                            "height": page.rect.height,
+                            "words": words,
+                        },
                     )
                 )
             else:

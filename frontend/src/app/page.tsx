@@ -7,7 +7,7 @@ import { AppShell } from '@/components/AppShell';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { apiFetch, DocumentItem } from '@/lib/api';
-import { formatMoney } from '@/lib/money';
+import { formatMoney, formatReviewHeadline } from '@/lib/money';
 
 interface SummaryResponse {
   counts: {
@@ -19,7 +19,7 @@ interface SummaryResponse {
     avgProcessingMs: number;
     p95ProcessingMs: number;
   };
-  pipeline: { ingest: number; read: number; extract: number; validate: number; indexed: number };
+  pipeline: { ingest: number; read: number; extract: number; validate: number; indexed: number; indexFailed?: number };
   queue: { healthy: boolean; status?: string; workers: number; stalled?: number };
   needsReviewDocuments: Array<DocumentItem & { top_issue_code?: string | null }>;
   recentDocuments: DocumentItem[];
@@ -81,9 +81,7 @@ export default function DashboardPage() {
           <div>
             <div className="ll-lbl">Ledgerlight · Overview</div>
             <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1 leading-tight">
-              {reviewCount > 0
-                ? `${reviewCount} invoice${reviewCount === 1 ? '' : 's'} want a second look.`
-                : 'Every invoice in the ledger is checked.'}
+              {formatReviewHeadline(reviewCount)}
             </h1>
           </div>
           <Link href="/upload" className="ll-btn ll-btn-primary">
@@ -168,13 +166,24 @@ export default function DashboardPage() {
               Auto-refresh on
             </span>
           </div>
-          <div className="flex items-center gap-2 mt-4 overflow-x-auto pb-1">
+          <div
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            role="region"
+            aria-label="Live processing pipeline stages"
+            className="flex items-center gap-2 mt-4 overflow-x-auto pb-1 focus:outline-none focus:ring-2 focus:ring-ink/30 rounded-lg"
+          >
             {[
               { label: 'Ingest', sub: 'type + hash', count: data?.pipeline.ingest ?? 0, style: 'bg-ink text-card' },
               { label: 'Read', sub: 'PDF + OCR', count: data?.pipeline.read ?? 0, style: 'bg-ink text-card' },
               { label: 'Extract', sub: 'LLM fields', count: data?.pipeline.extract ?? 0, style: 'bg-highlighter text-ledger ring-4 ring-highlighter/30' },
               { label: 'Validate', sub: '11 rules', count: data?.pipeline.validate ?? 0, style: 'bg-ink text-card' },
-              { label: 'Indexed', sub: 'searchable', count: data?.pipeline.indexed ?? 0, style: 'bg-ok text-card' },
+              {
+                label: 'Indexed',
+                sub: (data?.pipeline.indexFailed ?? 0) > 0 ? `${data?.pipeline.indexFailed} index failed` : 'searchable',
+                count: data?.pipeline.indexed ?? 0,
+                style: (data?.pipeline.indexFailed ?? 0) > 0 ? 'bg-wn text-card' : 'bg-ok text-card',
+              },
             ].map((stage, idx, arr) => (
               <React.Fragment key={stage.label}>
                 <div className="flex items-center gap-3 shrink-0">

@@ -51,3 +51,19 @@ def test_n14_semicolon_csv_with_european_decimal_1_234_56() -> None:
     assert row["invoice_no"] == "EU-77"
     assert row["total"] == "1.234,56"
     assert row["currency"] == "EUR"
+
+
+def test_n19_pdf_words_bounding_boxes_captured_in_metadata() -> None:
+    import pymupdf as fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 72), "INVOICE INV-BBOX-1\nSupplier: Atlas Corp\nTotal: 450.00 USD")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    parsed = parse_document_bytes(pdf_bytes, filename="bbox.pdf")
+    assert len(parsed.pages) == 1
+    words = parsed.pages[0].metadata.get("words")
+    assert isinstance(words, list) and len(words) > 0
+    assert any(w["text"] == "450.00" and len(w["bbox"]) == 4 for w in words)

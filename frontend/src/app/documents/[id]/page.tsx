@@ -8,7 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
 import { apiFetch, DocumentItem, ExtractionDetail, getEventsUrl, getFileUrl } from '@/lib/api';
-import { formatDecimalString } from '@/lib/money';
+import { formatDecimalString, formatMoneyInput } from '@/lib/money';
 
 interface DocumentDetailResponse {
   document: DocumentItem & { sha256: string; last_job_id: string | null };
@@ -98,6 +98,16 @@ export default function DocumentReviewPage() {
   const [reprocessing, setReprocessing] = useState(false);
   const [liveStage, setLiveStage] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'ok' | 'er'; text: string } | null>(null);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const dirtyFieldsRef = React.useRef(dirtyFields);
+  const lineItemsDirtyRef = React.useRef(lineItemsDirty);
+
+  useEffect(() => {
+    dirtyFieldsRef.current = dirtyFields;
+    lineItemsDirtyRef.current = lineItemsDirty;
+  }, [dirtyFields, lineItemsDirty]);
 
   const loadData = useCallback(async () => {
     try {
@@ -106,23 +116,25 @@ export default function DocumentReviewPage() {
       try {
         const extData = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction?segment=${segmentIdx}`);
         setExtraction(extData);
+        const curCode = extData.fields.currency?.value;
         setFormState((prev) => {
           const next = { ...prev };
           for (const f of PIN_FIELDS) {
-            // LL-U01: Never overwrite fields currently edited by the reviewer during polling/SSE
-            if (!dirtyFields.has(f.key)) {
-              next[f.key] = extData.fields[f.key]?.value ?? '';
+            if (!dirtyFieldsRef.current.has(f.key)) {
+              const rawVal = extData.fields[f.key]?.value ?? '';
+              const isMoney = f.key === 'subtotal' || f.key === 'tax' || f.key === 'total';
+              next[f.key] = isMoney && rawVal ? formatMoneyInput(rawVal, curCode) : rawVal;
             }
           }
           return next;
         });
-        if (!lineItemsDirty) {
+        if (!lineItemsDirtyRef.current) {
           setLineItemsForm(
             extData.lineItems.map((li) => ({
               description: li.description ?? '',
               quantity: li.quantity ?? '',
-              unit_price: li.unit_price ?? '',
-              amount: li.amount ?? '',
+              unit_price: li.unit_price ? formatMoneyInput(li.unit_price, curCode) : '',
+              amount: li.amount ? formatMoneyInput(li.amount, curCode) : '',
             })),
           );
         }
@@ -137,7 +149,10 @@ export default function DocumentReviewPage() {
   }, [docId, segmentIdx]);
 
   useEffect(() => {
-    loadData();
+    const t = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadData]);
 
   // Live SSE progress subscription with automatic reload on completion
@@ -240,14 +255,21 @@ export default function DocumentReviewPage() {
   };
 
   const handleReject = async () => {
+    const trimmed = rejectReason.trim();
+    if (trimmed.length < 3) {
+      setBanner({ type: 'er', text: 'Please enter a rejection reason (at least 3 characters).' });
+      return;
+    }
     setBanner(null);
     try {
       await apiFetch(`/documents/${docId}/reject`, {
         method: 'POST',
-        body: JSON.stringify({ reason: 'Rejected during reviewer inspection' }),
+        body: JSON.stringify({ reason: trimmed }),
       });
+      setRejectOpen(false);
+      setRejectReason('');
       setBanner({ type: 'er', text: 'Document marked as rejected.' });
-      loadData();
+      void loadData();
     } catch (err) {
       setBanner({ type: 'er', text: (err as Error).message });
     }
@@ -276,45 +298,72 @@ export default function DocumentReviewPage() {
   return (
     <AppShell collapsed>
       <div className="flex flex-col min-h-screen">
-        {/* Top Review Header (review-d.dc.html) */}
-        <header className="bg-card border-b border-line px-4 md:px-6 py-3.5 flex flex-wrap items-center gap-3">
-          <Link href="/documents" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink2 hover:text-ink">
-            <ArrowLeft className="w-4 h-4" />
-            Documents
-          </Link>
-          <div className="hidden sm:block w-px h-6 bg-line" />
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display font-semibold text-xl md:text-2xl truncate">
-              {doc?.filename || 'Loading document…'}
-            </h1>
-            {doc && (
-              <div className="font-mono text-xs text-mute truncate">
-                {doc.source_type} · {doc.page_count} page(s) · {(doc.size / 1024).toFixed(1)} KB
-                {doc.processing_ms ? ` · read in ${(doc.processing_ms / 1000).toFixed(1)}s` : ''}
-                {doc.ocr_used ? ' · OCR used' : ' · text layer found, no OCR needed'}
-              </div>
-            )}
+        {/* Top Review Header (LL-N18: title gets its own row on mobile) */}
+        <header className="bg-card border-b border-line px-4 md:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <Link href="/documents" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink2 hover:text-ink shrink-0">
+              <ArrowLeft className="w-4 h-4" />
+              Documents
+            </Link>
+            <div className="hidden sm:block w-px h-6 bg-line shrink-0" />
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display font-semibold text-lg md:text-2xl break-words sm:truncate">
+                {doc?.filename || 'Loading document…'}
+              </h1>
+              {doc && (
+                <div className="font-mono text-xs text-mute truncate">
+                  {doc.source_type} · {doc.page_count} page(s) · {(doc.size / 1024).toFixed(1)} KB
+                  {doc.processing_ms ? ` · read in ${(doc.processing_ms / 1000).toFixed(1)}s` : ''}
+                  {doc.ocr_used ? ' · OCR used' : ' · text layer found, no OCR needed'}
+                </div>
+              )}
+            </div>
           </div>
-          {doc && <StatusBadge status={doc.status} />}
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+            {doc && <StatusBadge status={doc.status} />}
             <button type="button" onClick={handleReprocess} disabled={reprocessing} className="ll-btn h-10 text-xs">
               <RefreshCw className={`w-3.5 h-3.5 ${reprocessing ? 'animate-spin' : ''}`} />
               Reprocess
             </button>
             <button
               type="button"
-              onClick={handleReject}
+              onClick={() => setRejectOpen(true)}
               className="ll-btn h-10 text-xs border-er text-er hover:bg-er-bg"
             >
               <X className="w-3.5 h-3.5" />
               Reject
             </button>
-            <button type="button" onClick={handleApproveAndNext} className="ll-btn ll-btn-primary h-10 text-xs">
+            <button type="button" onClick={handleApproveAndNext} className="ll-btn ll-btn-primary h-10 text-xs whitespace-nowrap">
               <Check className="w-3.5 h-3.5" />
               Approve and next
             </button>
           </div>
         </header>
+
+        {rejectOpen && (
+          <div className="mx-4 md:mx-6 mt-3 ll-card p-4 border-er/40 bg-er-bg/40 space-y-3" role="dialog" aria-label="Confirm document rejection">
+            <div className="text-sm font-semibold text-er">Reject this document</div>
+            <label htmlFor="reject-reason-input" className="block text-xs text-ink2">
+              Required reason (recorded in audit log):
+            </label>
+            <input
+              id="reject-reason-input"
+              type="text"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. Illegible scan — requested clean copy from supplier"
+              className="w-full h-10 px-3 rounded-btn border border-line bg-white text-sm"
+            />
+            <div className="flex items-center gap-2 justify-end">
+              <button type="button" onClick={() => setRejectOpen(false)} className="ll-btn h-9 text-xs">
+                Cancel
+              </button>
+              <button type="button" onClick={handleReject} className="ll-btn h-9 text-xs bg-er text-white border-er">
+                Confirm reject
+              </button>
+            </div>
+          </div>
+        )}
 
         {liveStage && (
           <div className="mx-4 md:mx-6 mt-3 px-4 py-2.5 rounded-btn bg-info-bg text-info text-xs font-mono">
@@ -353,11 +402,13 @@ export default function DocumentReviewPage() {
 
         {/* Mobile 390px Tab Switcher */}
         <div className="lg:hidden px-4 pt-3">
-          <div className="flex h-12 rounded-[14px] bg-chip p-1 gap-1" role="tablist">
+          <div className="flex h-12 rounded-[14px] bg-chip p-1 gap-1" role="tablist" aria-label="Document review sections">
             {(['document', 'fields', 'issues'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
+                role="tab"
+                aria-selected={mobileTab === tab}
                 onClick={() => setMobileTab(tab)}
                 className={`flex-1 rounded-[10px] text-sm font-medium capitalize ${
                   mobileTab === tab ? 'bg-ink text-card' : 'text-ink2'
@@ -508,10 +559,11 @@ export default function DocumentReviewPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {PIN_FIELDS.map((f) => {
                         const fieldData = extraction.fields[f.key];
-                        const pct = Math.round((fieldData?.confidence ?? 0) * 100);
-                        const barColor = pct >= 85 ? 'bg-ok' : pct >= 60 ? 'bg-wn' : 'bg-er';
+                        const isManualEdit = fieldData?.confidence === null || Boolean(fieldData?.editedBy);
+                        const pct = isManualEdit ? null : Math.round((fieldData?.confidence ?? 0) * 100);
+                        const barColor = pct === null ? 'bg-info' : pct >= 85 ? 'bg-ok' : pct >= 60 ? 'bg-wn' : 'bg-er';
                         const hasErr = errorFields.has(f.key);
-                        const isDirty = (formState[f.key] ?? '') !== (fieldData?.value ?? '');
+                        const isDirty = dirtyFields.has(f.key);
                         return (
                           <div
                             key={f.key}
@@ -520,15 +572,22 @@ export default function DocumentReviewPage() {
                             }`}
                           >
                             <div className="flex items-center justify-between text-xs">
-                              <span className={`ll-lbl ${hasErr ? 'text-er' : ''}`}>
+                              <label htmlFor={`field-${f.key}`} className={`ll-lbl ${hasErr ? 'text-er' : ''}`}>
                                 {f.label} {isDirty ? '· editing' : ''}
-                              </span>
-                              <span className={`font-mono text-xs ${hasErr ? 'text-er' : 'text-ink2'}`}>{pct}%</span>
+                              </label>
+                              {isManualEdit ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-bg text-info">
+                                  Edited by you
+                                </span>
+                              ) : (
+                                <span className={`font-mono text-xs ${hasErr ? 'text-er' : 'text-ink2'}`}>{pct}%</span>
+                              )}
                             </div>
                             {isDirty && fieldData?.value && (
                               <div className="font-mono text-xs line-through text-mute">{fieldData.value}</div>
                             )}
                             <input
+                              id={`field-${f.key}`}
                               type="text"
                               value={formState[f.key] ?? ''}
                               onChange={(e) => {
@@ -541,12 +600,20 @@ export default function DocumentReviewPage() {
                                 f.mono ? 'font-mono' : ''
                               } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : 'border-line'}`}
                             />
-                            <div className="h-1 rounded-full bg-line overflow-hidden">
-                              <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
-                            </div>
+                            {!isManualEdit && pct !== null && (
+                              <div className="h-1 rounded-full bg-line overflow-hidden">
+                                <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+                              </div>
+                            )}
                             <div className="flex items-center gap-1.5 text-[11px] text-mute truncate">
-                              <span className={`ll-pin ${hasErr ? 'll-pin-error' : ''}`}>{f.pin}</span>
-                              <span className="truncate">{fieldData?.source ? `"${fieldData.source}"` : 'Not found in source'}</span>
+                              {isManualEdit ? (
+                                <span className="truncate">Manual edit (AI source pin cleared)</span>
+                              ) : (
+                                <>
+                                  <span className={`ll-pin ${hasErr ? 'll-pin-error' : ''}`}>{f.pin}</span>
+                                  <span className="truncate">{fieldData?.source ? `"${fieldData.source}"` : 'Not found in source'}</span>
+                                </>
+                              )}
                             </div>
                           </div>
                         );
