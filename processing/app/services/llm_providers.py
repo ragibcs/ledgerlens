@@ -315,7 +315,7 @@ class HeuristicProvider(LLMProvider):
             contract.currency = ExtractedField(value="BDT", confidence=0.88, source="৳")
 
         # 6. Money totals: subtotal, tax, total
-        money_pat = r"[$€£৳]?\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{1,4})?|-?\d+(?:\.\d{1,4})?)"
+        money_pat = r"[$€£৳]?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d{1,4})?|-?\d+(?:\.\d{1,4})?)"
         m_sub = re.search(r"(?:sub\s*-?\s*total)\s*[:=]?\s*" + money_pat, text, re.IGNORECASE)
         if m_sub:
             norm = normalize_decimal_str(m_sub.group(1))
@@ -343,7 +343,7 @@ class HeuristicProvider(LLMProvider):
         # 7. Line items: pipe-delimited or whitespace tabular lines: Description  qty  unit_price  amount
         items: list[LineItemContract] = []
         row_re = re.compile(
-            r"^(.{3,80}?)\s+(?:\|\s*)?(\d+(?:\.\d+)?)\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})*(?:\.\d{2,4})?|\d+\.\d{2,4})\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})*(?:\.\d{2,4})?|\d+\.\d{2,4})$"
+            r"^(.{3,80}?)\s+(?:\|\s*)?(\d+(?:\.\d+)?)\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})+(?:\.\d{2,4})?|\d+(?:\.\d{2,4})?)\s+(?:\|\s*)?[$€£৳]?(\d{1,3}(?:,\d{3})+(?:\.\d{2,4})?|\d+(?:\.\d{2,4})?)$"
         )
         for ln in lines:
             if re.search(r"\b(subtotal|total|vat|tax|description|qty|quantity)\b", ln, re.IGNORECASE):
