@@ -356,7 +356,7 @@ The two sample files used for LL-N02 and LL-N03 are in `eval/dataset/`. With `IN
 
 ```text
 Phase 0: [x] N01 [x] N02 [x] N03 [x] N04 [x] N05
-Phase 1: [ ] N06 [x] N07 [x] N08 [ ] N09
+Phase 1: [x] N06 [x] N07 [x] N08 [ ] N09
 Phase 2: [ ] N10 [ ] N11 [ ] N12 [ ] N13 [ ] N14
 Phase 3: [ ] N15 [ ] N16 [ ] N18 [ ] N19 [ ] N20
 Phase 4: [ ] N21 [ ] N22 [ ] N23 [ ] N24 [ ] N25 [ ] N17

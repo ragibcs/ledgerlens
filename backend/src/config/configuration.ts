@@ -67,7 +67,7 @@ export default (): AppConfig => {
     processingServiceUrl: process.env.PROCESSING_SERVICE_URL || 'http://localhost:8000',
     internalApiToken: process.env.INTERNAL_API_TOKEN || undefined,
     jwtSecret,
-    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
     allowPublicRegistration:
       process.env.ALLOW_PUBLIC_REGISTRATION !== undefined
         ? process.env.ALLOW_PUBLIC_REGISTRATION === 'true'
