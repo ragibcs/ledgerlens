@@ -100,6 +100,8 @@ export default function DocumentReviewPage() {
   const [banner, setBanner] = useState<{ type: 'ok' | 'er'; text: string } | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [approveReason, setApproveReason] = useState('');
 
   const dirtyFieldsRef = React.useRef(dirtyFields);
   const lineItemsDirtyRef = React.useRef(lineItemsDirty);
@@ -239,19 +241,54 @@ export default function DocumentReviewPage() {
     }
   };
 
-  const handleApproveAndNext = async () => {
+  const openErrorIssues = useMemo(
+    () => (extraction?.validationIssues || []).filter((i) => !i.resolved && i.severity === 'error'),
+    [extraction],
+  );
+
+  const submitApprove = async (acknowledgedIssueIds?: string[], reason?: string) => {
     setBanner(null);
     try {
-      const res = await apiFetch<{ nextReviewId?: string | null }>(`/documents/${docId}/approve`, { method: 'POST' });
+      const res = await apiFetch<{ nextReviewId?: string | null }>(`/documents/${docId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(acknowledgedIssueIds?.length ? { acknowledgedIssueIds } : {}),
+          ...(reason ? { reason } : {}),
+          ...(extraction?.version ? { expectedVersion: extraction.version } : {}),
+        }),
+      });
+      setApproveOpen(false);
+      setApproveReason('');
       if (res.nextReviewId) {
         router.push(`/documents/${res.nextReviewId}`);
       } else {
         setBanner({ type: 'ok', text: 'Document approved. All review items complete.' });
-        loadData();
+        void loadData();
       }
     } catch (err) {
       setBanner({ type: 'er', text: (err as Error).message });
     }
+  };
+
+  const handleApproveAndNext = async () => {
+    if (openErrorIssues.length > 0) {
+      setApproveOpen(true);
+      setRejectOpen(false);
+      return;
+    }
+    await submitApprove();
+  };
+
+  const handleConfirmApproveWithErrors = async () => {
+    const trimmed = approveReason.trim();
+    if (trimmed.length < 3) {
+      setBanner({ type: 'er', text: 'Please enter a reason to acknowledge the unresolved validation issues.' });
+      return;
+    }
+    await submitApprove(
+      openErrorIssues.map((i) => i.id),
+      trimmed,
+    );
   };
 
   const handleReject = async () => {
@@ -339,6 +376,40 @@ export default function DocumentReviewPage() {
             </button>
           </div>
         </header>
+
+        {approveOpen && (
+          <div className="mx-4 md:mx-6 mt-3 ll-card p-4 border-wn/50 bg-wn-bg/50 space-y-3" role="dialog" aria-label="Acknowledge unresolved validation issues">
+            <div className="text-sm font-semibold text-[#4A2A03]">
+              Acknowledge {openErrorIssues.length} unresolved error{openErrorIssues.length === 1 ? '' : 's'} to approve
+            </div>
+            <ul className="list-disc pl-5 text-xs text-ink2 space-y-1">
+              {openErrorIssues.map((iss) => (
+                <li key={iss.id}>
+                  <span className="font-mono font-semibold text-er">{iss.code}</span>: {iss.message}
+                </li>
+              ))}
+            </ul>
+            <label htmlFor="approve-reason-input" className="block text-xs text-ink2">
+              Required acknowledgement reason (recorded in audit log):
+            </label>
+            <input
+              id="approve-reason-input"
+              type="text"
+              value={approveReason}
+              onChange={(e) => setApproveReason(e.target.value)}
+              placeholder="e.g. Verified manually against supplier invoice"
+              className="w-full h-10 px-3 rounded-btn border border-line bg-white text-sm"
+            />
+            <div className="flex items-center gap-2 justify-end">
+              <button type="button" onClick={() => setApproveOpen(false)} className="ll-btn h-9 text-xs">
+                Cancel &amp; fix fields
+              </button>
+              <button type="button" onClick={handleConfirmApproveWithErrors} className="ll-btn ll-btn-primary h-9 text-xs">
+                Acknowledge &amp; Approve
+              </button>
+            </div>
+          </div>
+        )}
 
         {rejectOpen && (
           <div className="mx-4 md:mx-6 mt-3 ll-card p-4 border-er/40 bg-er-bg/40 space-y-3" role="dialog" aria-label="Confirm document rejection">
