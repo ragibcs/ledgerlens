@@ -380,4 +380,140 @@ export class DocumentsService {
       recentActivity: activityRes.rows,
     };
   }
+
+  /** LL-S10: Delete document, original file, and Qdrant points with audit log entry. */
+  async deleteDocument(id: string, userId: string) {
+    const res = await this.db.query<{ stored_path: string; filename: string }>(
+      'SELECT stored_path, filename FROM documents WHERE id = $1',
+      [id],
+    );
+    if (res.rowCount === 0) {
+      throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' });
+    }
+    const { stored_path: storedPath, filename } = res.rows[0];
+
+    await this.db.withTransaction(async (client) => {
+      await client.query('DELETE FROM documents WHERE id = $1', [id]);
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, metadata)
+         VALUES ($1, 'document.delete', 'document', $2, $3::jsonb)`,
+        [userId, id, JSON.stringify({ filename })],
+      );
+    });
+
+    if (storedPath && fs.existsSync(storedPath)) {
+      try {
+        fs.unlinkSync(storedPath);
+      } catch {
+        // ignore disk unlink error
+      }
+    }
+
+    // Best-effort Qdrant cleanup
+    try {
+      const qdrantUrl = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
+      const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (process.env.QDRANT_API_KEY) headers['api-key'] = process.env.QDRANT_API_KEY;
+      await fetch(`${qdrantUrl}/collections/${col}/points/delete?wait=true`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ filter: { must: [{ key: 'document_id', match: { value: id } }] } }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      // ignore if Qdrant unavailable
+    }
+
+    return { deleted: true, documentId: id };
+  }
+
+  /** LL-U06: Safe bulk-approve ONLY clean completed docs (0 open errors, confidence >= threshold). */
+  async bulkApproveClean(userId: string, minConfidence = 0.85) {
+    const clean = await this.db.query<{ doc_id: string; ext_id: string; version: number }>(
+      `SELECT d.id AS doc_id, e.id AS ext_id, e.version
+       FROM documents d
+       JOIN extractions e ON e.document_id = d.id AND e.is_current = TRUE
+       WHERE d.status = 'completed'
+         AND e.overall_confidence >= $1
+         AND NOT EXISTS (
+           SELECT 1 FROM validation_issues vi
+           WHERE vi.extraction_id = e.id AND vi.severity = 'error' AND vi.resolved = FALSE
+         )
+       LIMIT 100`,
+      [minConfidence],
+    );
+
+    await this.db.withTransaction(async (client) => {
+      for (const row of clean.rows) {
+        await client.query(`UPDATE documents SET status = 'approved', updated_at = NOW() WHERE id = $1`, [row.doc_id]);
+        await client.query(
+          `UPDATE extractions SET needs_review = FALSE, approved_by = $2, approved_at = NOW() WHERE id = $1`,
+          [row.ext_id, userId],
+        );
+        await client.query(
+          `INSERT INTO approvals (document_id, extraction_id, extraction_version, action, user_id, reason)
+           VALUES ($1, $2, $3, 'approved', $4, 'Bulk approved clean document')`,
+          [row.doc_id, row.ext_id, row.version, userId],
+        );
+      }
+    });
+
+    return { approvedCount: clean.rows.length, documentIds: clean.rows.map((r) => r.doc_id) };
+  }
+
+  /** LL-U06: Export approved extractions as CSV or JSON with CSV formula-injection protection. */
+  async exportApproved(format: 'csv' | 'json' = 'csv') {
+    const rows = await this.db.query<{
+      document_id: string;
+      filename: string;
+      invoice_no: string | null;
+      invoice_date: string | null;
+      supplier: string | null;
+      customer: string | null;
+      subtotal: string | null;
+      tax: string | null;
+      total: string | null;
+      currency: string | null;
+    }>(
+      `SELECT d.id AS document_id, d.filename, e.invoice_no,
+              to_char(e.invoice_date, 'YYYY-MM-DD') AS invoice_date,
+              e.supplier, e.customer, e.subtotal::text, e.tax::text, e.total::text, e.currency
+       FROM documents d
+       JOIN extractions e ON e.document_id = d.id AND e.is_current = TRUE
+       WHERE d.status = 'approved'
+       ORDER BY d.uploaded_at DESC
+       LIMIT 5000`,
+    );
+
+    if (format === 'json') {
+      return { contentType: 'application/json', body: JSON.stringify(rows.rows, null, 2) };
+    }
+
+    const escapeCsvCell = (val: string | null): string => {
+      const s = val ?? '';
+      // Prevent CSV formula injection (=, +, -, @, tab, CR)
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
+    const header = 'document_id,filename,invoice_no,invoice_date,supplier,customer,subtotal,tax,total,currency';
+    const lines = rows.rows.map((r) =>
+      [
+        r.document_id,
+        r.filename,
+        r.invoice_no,
+        r.invoice_date,
+        r.supplier,
+        r.customer,
+        r.subtotal,
+        r.tax,
+        r.total,
+        r.currency,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    return { contentType: 'text/csv; charset=utf-8', body: [header, ...lines].join('\n') };
+  }
 }

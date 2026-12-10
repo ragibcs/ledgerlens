@@ -70,29 +70,35 @@ def run_ocr(image: Image.Image, lang: str = "eng") -> OcrResult:
         return OcrResult(text="", confidence=0.0)
 
     try:
-        data = pytesseract.image_to_data(
-            processed,
-            lang=lang,
-            config="--oem 3 --psm 6",
-            output_type=pytesseract.Output.DICT,
-        )
-        words: list[str] = []
-        confs: list[float] = []
-        lines_by_key: dict[tuple[int, int, int], list[str]] = {}
-        for i, raw_text in enumerate(data.get("text", [])):
-            token = (raw_text or "").strip()
-            if not token:
-                continue
-            conf_val = float(data["conf"][i])
-            if conf_val >= 0:
-                confs.append(conf_val / 100.0)
-            key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
-            lines_by_key.setdefault(key, []).append(token)
-            words.append(token)
+        # LL-G04: Adaptive PSM — try PSM 6 first, fallback to PSM 4 (columnar) if low confidence
+        best_text = ""
+        best_conf = 0.0
+        for psm in (6, 4):
+            data = pytesseract.image_to_data(
+                processed,
+                lang=lang,
+                config=f"--oem 3 --psm {psm}",
+                output_type=pytesseract.Output.DICT,
+            )
+            confs: list[float] = []
+            lines_by_key: dict[tuple[int, int, int], list[str]] = {}
+            for i, raw_text in enumerate(data.get("text", [])):
+                token = (raw_text or "").strip()
+                if not token:
+                    continue
+                conf_val = float(data["conf"][i])
+                if conf_val >= 0:
+                    confs.append(conf_val / 100.0)
+                key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+                lines_by_key.setdefault(key, []).append(token)
 
-        text = "\n".join(" ".join(tokens) for tokens in lines_by_key.values())
-        avg_conf = round(sum(confs) / len(confs), 4) if confs else 0.0
-        return OcrResult(text=text.strip(), confidence=avg_conf)
+            text = "\n".join(" ".join(tokens) for tokens in lines_by_key.values()).strip()
+            avg_conf = round(sum(confs) / len(confs), 4) if confs else 0.0
+            if avg_conf > best_conf or (avg_conf == best_conf and len(text) > len(best_text)):
+                best_text, best_conf = text, avg_conf
+            if best_conf >= 0.65 and len(best_text) >= 40:
+                break
+        return OcrResult(text=best_text, confidence=best_conf)
     except Exception as exc:
         logger.warning("Tesseract OCR unavailable or failed: %s", exc)
         return OcrResult(text="", confidence=0.0)

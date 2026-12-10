@@ -1,28 +1,81 @@
 # Production overlay: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Enforces zero host-published data/processing ports, mandatory secrets, and Redis noeviction.
+# Enforces zero host-published data/processing ports, separate API/worker scaling,
+# mandatory secrets, resource limits, no-new-privileges, log rotation, and Caddy TLS proxy.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     ports: !reset []
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
 
   redis:
     ports: !reset []
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}"]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory-policy",
+        "noeviction",
+        "--requirepass",
+        "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}",
+      ]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
 
   qdrant:
     ports: !reset []
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?QDRANT_API_KEY must be set in production}
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
 
   processing:
     ports: !reset []
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in production}
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+          cpus: "2.0"
 
   backend:
+    ports: !reset []
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       NODE_ENV: production
+      DISABLE_WORKERS: "true"
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in production}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set in production}
       METRICS_TOKEN: ${METRICS_TOKEN:?METRICS_TOKEN must be set in production}
@@ -31,3 +84,79 @@ services:
       QDRANT_API_KEY: ${QDRANT_API_KEY:?QDRANT_API_KEY must be set in production}
       ALLOW_PUBLIC_REGISTRATION: "false"
       ENABLE_SWAGGER: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    command: ["node", "dist/worker.js"]
+    environment:
+      NODE_ENV: production
+      DISABLE_WORKERS: "false"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ledgerlight}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-ledgerlight}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?QDRANT_API_KEY must be set in production}
+      PROCESSING_SERVICE_URL: http://processing:8000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in production}
+      UPLOAD_DIR: /app/storage/uploads
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in production}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set in production}
+    volumes:
+      - upload_storage:/app/storage/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      processing:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+
+  frontend:
+    ports: !reset []
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+
+  proxy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:

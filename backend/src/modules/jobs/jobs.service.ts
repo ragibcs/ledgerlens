@@ -153,6 +153,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       {
         connection,
         concurrency,
+        lockDuration: 120_000,
+        stalledInterval: 30_000,
         limiter: { max: rateLimit, duration: 60_000 },
       },
     );
@@ -160,7 +162,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     this.pageWorker = new Worker(
       PAGE_QUEUE_NAME,
       async (job) => this.processPageBatch(job),
-      { connection, concurrency },
+      { connection, concurrency, lockDuration: 120_000, stalledInterval: 30_000 },
     );
 
     this.worker.on('failed', (job, err) => {
@@ -368,6 +370,48 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  computeJobPriority(pageCount = 1): number {
+    if (pageCount <= 5) return 1;
+    if (pageCount <= 25) return 5;
+    return 10;
+  }
+
+  planPageBatches(
+    totalPages: number,
+    batchSize = 10,
+    completedPages: Set<number> = new Set(),
+  ): Array<{ startPage: number; endPage: number }> {
+    const batches: Array<{ startPage: number; endPage: number }> = [];
+    for (let start = 1; start <= totalPages; start += batchSize) {
+      const end = Math.min(totalPages, start + batchSize - 1);
+      let allDone = true;
+      for (let p = start; p <= end; p++) {
+        if (!completedPages.has(p)) {
+          allDone = false;
+          break;
+        }
+      }
+      if (!allDone) {
+        batches.push({ startPage: start, endPage: end });
+      }
+    }
+    return batches;
+  }
+
+  async listDeadLetterJobs(limit = 50) {
+    if (!this.queue) return { deadLetter: [] };
+    const failed = await this.queue.getFailed(0, Math.min(Math.max(limit, 1), 100) - 1);
+    return {
+      deadLetter: failed.map((j) => ({
+        jobId: j.id,
+        documentId: j.data?.documentId,
+        attemptsMade: j.attemptsMade,
+        failedReason: j.failedReason,
+        timestamp: j.timestamp,
+      })),
+    };
+  }
+
   private async processPageBatch(
     job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number }>,
   ) {
@@ -406,45 +450,75 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     const threshold = this.config.get<number>('largePdfPageThreshold') || 20;
     const fileBuf = fs.readFileSync(storedPath);
 
-    // Fast header inspection for PDFs to decide whether to fan out in bounded 10-page batches
+    // Fast header inspection for PDFs to decide whether to fan out in bounded parallel 10-page batches (LL-R01)
     if (mime === 'application/pdf') {
       const inspectForm = new FormData();
       inspectForm.append('file', new Blob([fileBuf]), filename);
-      const inspectResp = await fetch(`${pyUrl}/inspect`, { method: 'POST', body: inspectForm });
+      const headers: Record<string, string> = {};
+      if (process.env.INTERNAL_API_TOKEN) headers['X-Internal-Token'] = process.env.INTERNAL_API_TOKEN;
+      const inspectResp = await fetch(`${pyUrl}/inspect`, {
+        method: 'POST',
+        headers,
+        body: inspectForm,
+        signal: AbortSignal.timeout(15_000),
+      });
       if (inspectResp.ok) {
         const info = (await inspectResp.json()) as { page_count: number };
         if (info.page_count > threshold) {
-          const batchSize = 10;
-          const allPages: ParsedPagePayload[] = [];
-          let anyOcr = false;
-          let anyDigital = false;
+          // Page-level resume: load already-persisted pages so crashes never re-OCR finished pages
+          const existingRes = await this.db.query<ParsedPagePayload>(
+            `SELECT page_no, page_hash, text, ocr_used, ocr_confidence::float, sheet_name, metadata
+             FROM document_pages WHERE document_id = $1 ORDER BY page_no ASC`,
+            [documentId],
+          );
+          const pageMap = new Map<number, ParsedPagePayload>();
+          for (const row of existingRes.rows) pageMap.set(row.page_no, row);
 
-          for (let start = 1; start <= info.page_count; start += batchSize) {
-            const end = Math.min(info.page_count, start + batchSize - 1);
-            const batchForm = new FormData();
-            batchForm.append('file', new Blob([fileBuf]), filename);
-            batchForm.append('document_id', documentId);
-            batchForm.append('job_id', jobId);
-            batchForm.append('start_page', String(start));
-            batchForm.append('end_page', String(end));
+          const remainingBatches = this.planPageBatches(info.page_count, 10, new Set(pageMap.keys()));
+          const maxParallel = Math.max(1, Math.min(4, this.config.get<number>('queueConcurrency') || 4));
 
-            const batchResp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: batchForm });
-            if (!batchResp.ok) {
-              throw new Error(`Batch ${start}-${end} parse failed (${batchResp.status}): ${await batchResp.text()}`);
+          for (let i = 0; i < remainingBatches.length; i += maxParallel) {
+            const wave = remainingBatches.slice(i, i + maxParallel);
+            const results = await Promise.all(
+              wave.map(async ({ startPage, endPage }) => {
+                const batchForm = new FormData();
+                batchForm.append('file', new Blob([fileBuf]), filename);
+                batchForm.append('document_id', documentId);
+                batchForm.append('job_id', jobId);
+                batchForm.append('start_page', String(startPage));
+                batchForm.append('end_page', String(endPage));
+                const batchResp = await fetch(`${pyUrl}/parse`, {
+                  method: 'POST',
+                  headers,
+                  body: batchForm,
+                  signal: AbortSignal.timeout(120_000),
+                });
+                if (!batchResp.ok) {
+                  throw new Error(`Batch ${startPage}-${endPage} parse failed (${batchResp.status}): ${await batchResp.text()}`);
+                }
+                return batchResp.json() as Promise<{ ocr_used: boolean; pages: ParsedPagePayload[] }>;
+              }),
+            );
+
+            for (const batchData of results) {
+              for (const p of batchData.pages) {
+                pageMap.set(p.page_no, p);
+                await this.db.query(
+                  `INSERT INTO document_pages (document_id, page_no, page_hash, text, ocr_used, ocr_confidence, sheet_name, metadata)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+                   ON CONFLICT (document_id, page_no) DO UPDATE
+                   SET page_hash = EXCLUDED.page_hash, text = EXCLUDED.text, ocr_used = EXCLUDED.ocr_used, ocr_confidence = EXCLUDED.ocr_confidence`,
+                  [documentId, p.page_no, p.page_hash, p.text, p.ocr_used, p.ocr_confidence, p.sheet_name, JSON.stringify(p.metadata || {})],
+                );
+              }
             }
-            const batchData = (await batchResp.json()) as {
-              ocr_used: boolean;
-              pages: ParsedPagePayload[];
-            };
-            for (const p of batchData.pages) {
-              if (p.ocr_used) anyOcr = true;
-              else anyDigital = true;
-              allPages.push(p);
-            }
-            const pct = Math.min(44, 15 + Math.round((end / info.page_count) * 29));
-            this.emit(documentId, jobId, 'parse', 'processing', pct, `Parsed ${end} / ${info.page_count} pages`);
+            const pct = Math.min(44, 15 + Math.round((pageMap.size / info.page_count) * 29));
+            this.emit(documentId, jobId, 'parse', 'processing', pct, `Parsed ${pageMap.size} / ${info.page_count} pages`);
           }
 
+          const allPages = Array.from(pageMap.values()).sort((a, b) => a.page_no - b.page_no);
+          const anyOcr = allPages.some((p) => p.ocr_used);
+          const anyDigital = allPages.some((p) => !p.ocr_used);
           const sourceType = anyOcr && anyDigital ? 'pdf_mixed' : anyOcr ? 'pdf_scanned' : 'pdf_digital';
           return {
             source_type: sourceType,

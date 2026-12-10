@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -73,6 +74,28 @@ export class DocumentsController {
   @Get('stats/summary')
   summary() {
     return this.documentsService.getDashboardSummary();
+  }
+
+  @Post('bulk-approve')
+  @Roles('admin', 'reviewer')
+  bulkApprove(@Req() req: { user: { id: string } }) {
+    return this.documentsService.bulkApproveClean(req.user.id);
+  }
+
+  @Get('export')
+  async exportApproved(@Query('format') format: string | undefined, @Res() res: Response) {
+    const fmt = format === 'json' ? 'json' : 'csv';
+    const out = await this.documentsService.exportApproved(fmt);
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="ledgerlight-approved.${fmt}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(out.body);
+  }
+
+  @Delete(':id')
+  @Roles('admin')
+  remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: { user: { id: string } }) {
+    return this.documentsService.deleteDocument(id, req.user.id);
   }
 
   @Get()

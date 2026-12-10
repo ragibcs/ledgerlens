@@ -1,0 +1,26 @@
+groups:
+  - name: ledgerlight-production
+    rules:
+      - alert: LedgerlightHighFailureRate
+        expr: ledgerlight_documents_total{status="failed"} / clamp_min(sum(ledgerlight_documents_total), 1) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 10% of Ledgerlight documents are in failed state"
+
+      - alert: LedgerlightReviewBacklogHigh
+        expr: ledgerlight_documents_total{status="needs_review"} > 50
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Review backlog exceeds 50 documents for 30 minutes"
+
+      - alert: LedgerlightBackendDown
+        expr: up{job="ledgerlight-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ledgerlight backend scrape target is down"
