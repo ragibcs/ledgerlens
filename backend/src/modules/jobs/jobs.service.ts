@@ -35,6 +35,40 @@ const QUEUE_NAME = 'ledgerlight-documents';
 const PAGE_QUEUE_NAME = 'ledgerlight-page-batches';
 const EVENTS_CHANNEL = 'ledgerlight:doc-events';
 
+export interface ClassifiedJobError {
+  code: string;
+  permanent: boolean;
+  retryAfterSeconds?: number;
+}
+
+export function classifyJobError(err: unknown): ClassifiedJobError {
+  const msg = (err as Error)?.message || 'Processing failed';
+  const pgCode = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : '';
+  if (/^2[23]/.test(pgCode)) {
+    return { code: 'DB_DATA_ERROR', permanent: true };
+  }
+  if (err instanceof ProcessingClientError) {
+    if (!err.isRetryable) {
+      return { code: `PROCESSING_HTTP_${err.status}`, permanent: true };
+    }
+    return {
+      code: err.status === 429 ? 'RATE_LIMITED' : err.status === 408 ? 'LLM_TIMEOUT' : 'PROCESSING_UPSTREAM_5XX',
+      permanent: false,
+      retryAfterSeconds: err.retryAfterSeconds,
+    };
+  }
+  const errName = (err as Error)?.name || '';
+  if (errName === 'TimeoutError' || errName === 'AbortError') {
+    return { code: 'LLM_TIMEOUT', permanent: false };
+  }
+  const code = classifyErrorCode(msg);
+  const permanent =
+    code === 'PASSWORD_REQUIRED' ||
+    code === 'PDF_TRUNCATED' ||
+    code === 'UNSUPPORTED_FILE_TYPE';
+  return { code, permanent };
+}
+
 function classifyErrorCode(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes('password-protected') || lower.includes('encrypted')) return 'PASSWORD_REQUIRED';
@@ -909,16 +943,9 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       this.emit(documentId, jobId, 'done', finalStatus, 100, `Completed in ${totalMs}ms`);
     } catch (err) {
       const msg = (err as Error).message || 'Processing failed';
-      const pgCode = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : '';
-      const isDbDataOrConstraintError = /^2[23]/.test(pgCode);
-      const isNonRetryableHttp = err instanceof ProcessingClientError && !err.isRetryable;
-      const errorCode = isDbDataOrConstraintError ? 'DB_DATA_ERROR' : classifyErrorCode(msg);
-      const isPermanent =
-        isDbDataOrConstraintError ||
-        isNonRetryableHttp ||
-        errorCode === 'PASSWORD_REQUIRED' ||
-        errorCode === 'PDF_TRUNCATED' ||
-        errorCode === 'UNSUPPORTED_FILE_TYPE';
+      const classified = classifyJobError(err);
+      const errorCode = classified.code;
+      const isPermanent = classified.permanent;
       const isFinalAttempt = isPermanent || attempt >= (job.opts?.attempts || 3);
 
       await this.logStage(

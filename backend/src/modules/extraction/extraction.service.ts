@@ -17,8 +17,11 @@ interface ExtractionRow {
   tax: string | null;
   total: string | null;
   currency: string | null;
-  raw_json: Record<string, { value?: string | null; confidence?: number; source?: string | null }>;
-  field_confidence: Record<string, number>;
+  raw_json: Record<
+    string,
+    { value?: string | null; confidence?: number | null; source?: string | null; editedBy?: string | null; editedAt?: string | null }
+  >;
+  field_confidence: Record<string, number | null>;
   source_snippets: Record<string, string | null>;
   overall_confidence: string;
   llm_provider: string | null;
@@ -68,10 +71,11 @@ export class ExtractionService {
         `SELECT c.id, c.field, c.old_value, c.new_value, c.reason, c.created_at,
                 u.email AS user_email, u.full_name AS user_name
          FROM corrections c
+         JOIN extractions ex ON ex.id = c.extraction_id
          LEFT JOIN users u ON u.id = c.user_id
-         WHERE c.extraction_id = $1
+         WHERE ex.document_id = $1 AND ex.segment_index = $2
          ORDER BY c.created_at DESC`,
-        [row.id],
+        [documentId, segmentIndex],
       ),
     ]);
 
@@ -79,6 +83,14 @@ export class ExtractionService {
     const src = row.source_snippets || {};
     const raw = row.raw_json || {};
     const valOrRaw = (colVal: string | null, rawKey: string) => colVal ?? raw[rawKey]?.value ?? null;
+    const confVal = (k: string): number | null => (conf[k] === undefined ? 0 : conf[k]);
+    const fieldPayload = (colVal: string | null, k: string) => ({
+      value: valOrRaw(colVal, k),
+      confidence: confVal(k),
+      source: src[k] ?? null,
+      editedBy: raw[k]?.editedBy ?? null,
+      editedAt: raw[k]?.editedAt ?? null,
+    });
 
     return {
       id: row.id,
@@ -91,19 +103,156 @@ export class ExtractionService {
       llmModel: row.llm_model,
       updatedAt: row.updated_at,
       fields: {
-        invoice_number: { value: valOrRaw(row.invoice_no, 'invoice_number'), confidence: conf.invoice_number ?? 0, source: src.invoice_number ?? null },
-        invoice_date: { value: valOrRaw(row.invoice_date, 'invoice_date'), confidence: conf.invoice_date ?? 0, source: src.invoice_date ?? null },
-        supplier_name: { value: valOrRaw(row.supplier, 'supplier_name'), confidence: conf.supplier_name ?? 0, source: src.supplier_name ?? null },
-        customer_name: { value: valOrRaw(row.customer, 'customer_name'), confidence: conf.customer_name ?? 0, source: src.customer_name ?? null },
-        subtotal: { value: valOrRaw(row.subtotal, 'subtotal'), confidence: conf.subtotal ?? 0, source: src.subtotal ?? null },
-        tax: { value: valOrRaw(row.tax, 'tax'), confidence: conf.tax ?? 0, source: src.tax ?? null },
-        total: { value: valOrRaw(row.total, 'total'), confidence: conf.total ?? 0, source: src.total ?? null },
-        currency: { value: valOrRaw(row.currency, 'currency'), confidence: conf.currency ?? 0, source: src.currency ?? null },
+        invoice_number: fieldPayload(row.invoice_no, 'invoice_number'),
+        invoice_date: fieldPayload(row.invoice_date, 'invoice_date'),
+        supplier_name: fieldPayload(row.supplier, 'supplier_name'),
+        customer_name: fieldPayload(row.customer, 'customer_name'),
+        subtotal: fieldPayload(row.subtotal, 'subtotal'),
+        tax: fieldPayload(row.tax, 'tax'),
+        total: fieldPayload(row.total, 'total'),
+        currency: fieldPayload(row.currency, 'currency'),
       },
       lineItems: items.rows,
       validationIssues: issues.rows,
       corrections: corrections.rows,
     };
+  }
+
+  async listVersions(documentId: string, segmentIndex = 0) {
+    const res = await this.db.query(
+      `SELECT id, version, is_current, invoice_no, to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date,
+              supplier, customer, subtotal::text, tax::text, total::text, currency,
+              overall_confidence::float AS overall_confidence, llm_provider, llm_model,
+              edited_by, edited_at, created_at
+       FROM extractions
+       WHERE document_id = $1 AND segment_index = $2
+       ORDER BY version DESC`,
+      [documentId, segmentIndex],
+    );
+    return { documentId, segmentIndex, versions: res.rows };
+  }
+
+  async restoreVersion(documentId: string, targetVersion: number, userId: string, segmentIndex = 0) {
+    const docRes = await this.db.query<{ sha256: string }>('SELECT sha256 FROM documents WHERE id = $1', [documentId]);
+    if (docRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' });
+    }
+    const sha256 = docRes.rows[0].sha256;
+
+    const targetRes = await this.db.query<ExtractionRow>(
+      `SELECT id, document_id, segment_index, invoice_no, to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date,
+              supplier, customer, subtotal::text, tax::text, total::text, currency,
+              raw_json, field_confidence, source_snippets, overall_confidence::text,
+              llm_provider, llm_model, needs_review, version, updated_at
+       FROM extractions
+       WHERE document_id = $1 AND segment_index = $2 AND version = $3
+       LIMIT 1`,
+      [documentId, segmentIndex, targetVersion],
+    );
+    const target = targetRes.rows[0];
+    if (!target) {
+      throw new NotFoundException({
+        code: 'VERSION_NOT_FOUND',
+        message: `Extraction version v${targetVersion} not found.`,
+      });
+    }
+
+    const currentRes = await this.db.query<{ id: string; version: number }>(
+      `SELECT id, version FROM extractions
+       WHERE document_id = $1 AND segment_index = $2 AND is_current = TRUE
+       ORDER BY version DESC LIMIT 1`,
+      [documentId, segmentIndex],
+    );
+    const current = currentRes.rows[0];
+    const nextVersion = (current?.version ?? target.version) + 1;
+
+    const targetItems = await this.db.query<{
+      description: string | null;
+      quantity: string | null;
+      unit_price: string | null;
+      amount: string | null;
+      confidence: number;
+    }>(
+      `SELECT description, qty::text AS quantity, unit_price::text, amount::text, confidence::float
+       FROM line_items WHERE extraction_id = $1 ORDER BY line_order ASC`,
+      [target.id],
+    );
+
+    const newExtractionId = await this.db.withTransaction(async (client) => {
+      if (current) {
+        await client.query(`UPDATE extractions SET is_current = FALSE, updated_at = NOW() WHERE id = $1`, [current.id]);
+      }
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO extractions (
+           document_id, segment_index, is_current, version, invoice_no, invoice_date, supplier, customer,
+           subtotal, tax, total, currency, raw_json, field_confidence, source_snippets,
+           llm_provider, llm_model, edited_by, edited_at
+         ) VALUES (
+           $1, $2, TRUE, $3, $4, $5::date, $6, $7,
+           $8::numeric, $9::numeric, $10::numeric, $11, $12::jsonb, $13::jsonb, $14::jsonb,
+           $15, $16, $17, NOW()
+         ) RETURNING id`,
+        [
+          documentId,
+          segmentIndex,
+          nextVersion,
+          target.invoice_no,
+          target.invoice_date,
+          target.supplier,
+          target.customer,
+          target.subtotal,
+          target.tax,
+          target.total,
+          target.currency,
+          JSON.stringify(target.raw_json || {}),
+          JSON.stringify(target.field_confidence || {}),
+          JSON.stringify(target.source_snippets || {}),
+          target.llm_provider,
+          target.llm_model,
+          userId,
+        ],
+      );
+      const newId = inserted.rows[0].id;
+      for (let i = 0; i < targetItems.rows.length; i++) {
+        const it = targetItems.rows[i];
+        await client.query(
+          `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
+           VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
+          [newId, i, it.description, it.quantity, it.unit_price, it.amount, it.confidence ?? 0],
+        );
+      }
+      await client.query(
+        `INSERT INTO corrections (extraction_id, field, old_value, new_value, reason, user_id)
+         VALUES ($1, 'version', $2, $3, $4, $5)`,
+        [newId, `v${current?.version ?? 1}`, `v${targetVersion}`, `Restored extraction to v${targetVersion}`, userId],
+      );
+      return newId;
+    });
+
+    const refreshed = await this.getByDocumentId(documentId, segmentIndex);
+    const input: ExtractionInput = {
+      invoice_number: refreshed.fields.invoice_number,
+      invoice_date: refreshed.fields.invoice_date,
+      supplier_name: refreshed.fields.supplier_name,
+      customer_name: refreshed.fields.customer_name,
+      subtotal: refreshed.fields.subtotal,
+      tax: refreshed.fields.tax,
+      total: refreshed.fields.total,
+      currency: refreshed.fields.currency,
+      line_items: refreshed.lineItems.map((li: Record<string, unknown>) => ({
+        description: (li.description as string) ?? null,
+        quantity: (li.quantity as string) ?? null,
+        unit_price: (li.unit_price as string) ?? null,
+        amount: (li.amount as string) ?? null,
+        confidence: Number(li.confidence ?? 0),
+      })),
+    };
+    const valResult = await this.validationService.validateAndPersist(documentId, newExtractionId, sha256, input);
+    await this.db.query(`UPDATE documents SET status = $2, updated_at = NOW() WHERE id = $1`, [
+      documentId,
+      valResult.needsReview ? 'needs_review' : 'completed',
+    ]);
+    return this.getByDocumentId(documentId, segmentIndex);
   }
 
   async patchExtraction(documentId: string, dto: PatchExtractionDto, userId: string, segmentIndex = 0) {
@@ -116,7 +265,7 @@ export class ExtractionService {
     const currentRes = await this.db.query<ExtractionRow>(
       `SELECT id, segment_index, invoice_no, to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date,
               supplier, customer, subtotal::text, tax::text, total::text, currency,
-              raw_json, field_confidence, source_snippets, version
+              raw_json, field_confidence, source_snippets, llm_provider, llm_model, version
        FROM extractions WHERE document_id = $1 AND segment_index = $2 AND is_current = TRUE
        ORDER BY version DESC LIMIT 1`,
       [documentId, segmentIndex],
@@ -136,7 +285,20 @@ export class ExtractionService {
     }
 
     const updatedRaw = { ...(current.raw_json || {}) };
-    const updatedConf = { ...(current.field_confidence || {}) };
+    const updatedConf: Record<string, number | null> = { ...(current.field_confidence || {}) };
+    const updatedSrc: Record<string, string | null> = { ...(current.source_snippets || {}) };
+    const nowIso = new Date().toISOString();
+
+    const nextCols: Record<string, string | null> = {
+      invoice_no: current.invoice_no,
+      invoice_date: current.invoice_date,
+      supplier: current.supplier,
+      customer: current.customer,
+      subtotal: current.subtotal,
+      tax: current.tax,
+      total: current.total,
+      currency: current.currency,
+    };
 
     const fieldMap: Array<{ dtoKey: keyof PatchExtractionDto; col: string; oldVal: string | null }> = [
       { dtoKey: 'invoice_number', col: 'invoice_no', oldVal: current.invoice_no ?? updatedRaw.invoice_number?.value ?? null },
@@ -149,74 +311,110 @@ export class ExtractionService {
       { dtoKey: 'currency', col: 'currency', oldVal: current.currency ?? updatedRaw.currency?.value ?? null },
     ];
 
-    await this.db.withTransaction(async (client) => {
-      const sets: string[] = ['version = version + 1', 'edited_by = $2', 'edited_at = NOW()', 'updated_at = NOW()'];
-      const params: unknown[] = [current.id, userId];
-      let pIdx = 3;
-      let anyChanged = false;
+    const changedFields: Array<{ dtoKey: string; oldVal: string | null; newVal: string | null }> = [];
+    for (const { dtoKey, col, oldVal } of fieldMap) {
+      if (dto[dtoKey] === undefined) continue;
+      const newVal = dto[dtoKey] as string | null;
+      if (String(oldVal ?? '') === String(newVal ?? '')) {
+        continue;
+      }
+      changedFields.push({ dtoKey, oldVal, newVal });
+      // LL-N10: Clear stale source pin & inflated confidence on human edit; record editedBy/editedAt
+      updatedConf[dtoKey] = null;
+      updatedSrc[dtoKey] = null;
+      updatedRaw[dtoKey] = {
+        value: newVal,
+        confidence: null,
+        source: null,
+        editedBy: userId,
+        editedAt: nowIso,
+      };
+      nextCols[col] = col === 'currency' ? (newVal ? newVal.toUpperCase() : null) : newVal;
+    }
 
-      for (const { dtoKey, col, oldVal } of fieldMap) {
-        if (dto[dtoKey] === undefined) continue;
-        const newVal = dto[dtoKey] as string | null;
-        // LL-D03: Only mutate, audit, and set confidence=1.0 when value ACTUALLY changed
-        if (String(oldVal ?? '') === String(newVal ?? '')) {
-          continue;
-        }
-        anyChanged = true;
+    if (changedFields.length === 0 && !dto.line_items) {
+      return this.getByDocumentId(documentId, segmentIndex);
+    }
+
+    const prevItems = !dto.line_items
+      ? (
+          await this.db.query<{
+            description: string | null;
+            quantity: string | null;
+            unit_price: string | null;
+            amount: string | null;
+            confidence: number;
+          }>(
+            `SELECT description, qty::text AS quantity, unit_price::text, amount::text, confidence::float
+             FROM line_items WHERE extraction_id = $1 ORDER BY line_order ASC`,
+            [current.id],
+          )
+        ).rows
+      : [];
+
+    // LL-N11: Append-only extraction versions (supersede current row, insert version + 1)
+    const newExtractionId = await this.db.withTransaction(async (client) => {
+      await client.query(`UPDATE extractions SET is_current = FALSE, updated_at = NOW() WHERE id = $1`, [current.id]);
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO extractions (
+           document_id, segment_index, is_current, version, invoice_no, invoice_date, supplier, customer,
+           subtotal, tax, total, currency, raw_json, field_confidence, source_snippets,
+           llm_provider, llm_model, edited_by, edited_at
+         ) VALUES (
+           $1, $2, TRUE, $3, $4, $5::date, $6, $7,
+           $8::numeric, $9::numeric, $10::numeric, $11, $12::jsonb, $13::jsonb, $14::jsonb,
+           $15, $16, $17, NOW()
+         ) RETURNING id`,
+        [
+          documentId,
+          segmentIndex,
+          current.version + 1,
+          nextCols.invoice_no,
+          nextCols.invoice_date,
+          nextCols.supplier,
+          nextCols.customer,
+          nextCols.subtotal,
+          nextCols.tax,
+          nextCols.total,
+          nextCols.currency,
+          JSON.stringify(updatedRaw),
+          JSON.stringify(updatedConf),
+          JSON.stringify(updatedSrc),
+          current.llm_provider ?? null,
+          current.llm_model ?? null,
+          userId,
+        ],
+      );
+      const newId = inserted.rows[0].id;
+
+      for (const ch of changedFields) {
         await client.query(
           `INSERT INTO corrections (extraction_id, field, old_value, new_value, reason, user_id)
            VALUES ($1, $2, $3, $4, $5, $6)`,
-          [current.id, dtoKey, oldVal, newVal, dto.reason || 'Manual reviewer edit', userId],
+          [newId, ch.dtoKey, ch.oldVal, ch.newVal, dto.reason || 'Manual reviewer edit', userId],
         );
-        updatedConf[dtoKey] = 1.0;
-        updatedRaw[dtoKey] = {
-          ...(updatedRaw[dtoKey] || {}),
-          value: newVal,
-          confidence: 1.0,
-        };
-
-        if (col === 'subtotal' || col === 'tax' || col === 'total') {
-          sets.push(`${col} = $${pIdx}::numeric`);
-          params.push(newVal);
-        } else if (col === 'invoice_date') {
-          sets.push(`${col} = $${pIdx}::date`);
-          params.push(newVal);
-        } else if (col === 'currency') {
-          sets.push(`${col} = $${pIdx}`);
-          params.push(newVal ? newVal.toUpperCase() : null);
-        } else {
-          sets.push(`${col} = $${pIdx}`);
-          params.push(newVal);
-        }
-        pIdx += 1;
       }
 
-      if (anyChanged || dto.line_items) {
-        sets.push(`field_confidence = $${pIdx}::jsonb`);
-        params.push(JSON.stringify(updatedConf));
-        sets.push(`raw_json = $${pIdx + 1}::jsonb`);
-        params.push(JSON.stringify(updatedRaw));
-        await client.query(`UPDATE extractions SET ${sets.join(', ')} WHERE id = $1`, params);
+      const itemsToInsert = dto.line_items
+        ? dto.line_items.map((it) => ({
+            description: it.description ?? null,
+            quantity: it.quantity ?? null,
+            unit_price: it.unit_price ?? null,
+            amount: it.amount ?? null,
+            confidence: 1.0,
+          }))
+        : prevItems;
+
+      for (let i = 0; i < itemsToInsert.length; i++) {
+        const it = itemsToInsert[i];
+        await client.query(
+          `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
+           VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
+          [newId, i, it.description, it.quantity, it.unit_price, it.amount, it.confidence ?? 1.0],
+        );
       }
 
-      if (dto.line_items) {
-        await client.query('DELETE FROM line_items WHERE extraction_id = $1', [current.id]);
-        for (let i = 0; i < dto.line_items.length; i++) {
-          const it = dto.line_items[i];
-          await client.query(
-            `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
-             VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, 1.0)`,
-            [
-              current.id,
-              i,
-              it.description ?? null,
-              it.quantity ?? null,
-              it.unit_price ?? null,
-              it.amount ?? null,
-            ],
-          );
-        }
-      }
+      return newId;
     });
 
     const refreshed = await this.getByDocumentId(documentId, segmentIndex);
@@ -238,7 +436,7 @@ export class ExtractionService {
       })),
     };
 
-    const valResult = await this.validationService.validateAndPersist(documentId, current.id, sha256, input);
+    const valResult = await this.validationService.validateAndPersist(documentId, newExtractionId, sha256, input);
     await this.db.query(
       `UPDATE documents SET status = $2, updated_at = NOW() WHERE id = $1`,
       [documentId, valResult.needsReview ? 'needs_review' : 'completed'],

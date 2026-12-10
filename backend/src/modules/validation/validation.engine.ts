@@ -90,7 +90,7 @@ export function runValidationEngine(
   ];
 
   for (const { key, label } of requiredFields) {
-    const field = extraction[key] as { value: string | null; confidence: number };
+    const field = extraction[key] as { value: string | null; confidence: number | null };
     if (!field?.value || !String(field.value).trim()) {
       issues.push({
         code: 'MISSING_FIELD',
@@ -304,8 +304,8 @@ export function runValidationEngine(
     }
   }
 
-  // 11. Low confidence check — only on required / high-impact financial fields (not optional customer_name)
-  const highImpactFields: Array<{ key: keyof ExtractionInput; field: { value: string | null; confidence: number } }> = [
+  // 11. Low confidence check — only on required / high-impact financial fields (not optional customer_name or human-edited null confidence)
+  const highImpactFields: Array<{ key: keyof ExtractionInput; field: { value: string | null; confidence: number | null } }> = [
     { key: 'invoice_number', field: extraction.invoice_number },
     { key: 'invoice_date', field: extraction.invoice_date },
     { key: 'supplier_name', field: extraction.supplier_name },
@@ -320,6 +320,10 @@ export function runValidationEngine(
 
   for (const { key, field } of highImpactFields) {
     if (field?.value !== null && field?.value !== undefined && String(field.value).trim() !== '') {
+      // LL-N10: Human-edited fields have confidence = null (verified by reviewer, no stale AI confidence)
+      if (field.confidence === null) {
+        continue;
+      }
       const c = Number(field.confidence ?? 0);
       confScores.push(c);
       if (c < minConf) {

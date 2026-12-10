@@ -23,7 +23,7 @@ export interface ValidationIssueItem {
 
 export interface ExtractedFieldInput {
   value: string | null;
-  confidence: number;
+  confidence: number | null;
   source?: string | null;
 }
 
