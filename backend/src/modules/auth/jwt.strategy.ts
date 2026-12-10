@@ -11,6 +11,7 @@ export interface JwtPayload {
   role: string;
   fullName: string;
   ver?: number;
+  mustChangePassword?: boolean;
 }
 
 function extractFromCookie(req: Request): string | null {
@@ -37,10 +38,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload) {
     // LL-S03: Re-check active status & token_version against DB so logout/disable takes effect immediately
     if (process.env.SKIP_DB_INIT !== 'true') {
-      const res = await this.db.query<{ role: string; is_active: boolean; token_version: number }>(
-        'SELECT role, is_active, token_version FROM users WHERE id = $1',
-        [payload.sub],
-      );
+      const res = await this.db.query<{
+        role: string;
+        is_active: boolean;
+        token_version: number;
+        must_change_password: boolean;
+      }>('SELECT role, is_active, token_version, must_change_password FROM users WHERE id = $1', [
+        payload.sub,
+      ]);
       const user = res.rows[0];
       if (!user || !user.is_active) {
         throw new UnauthorizedException({ code: 'ACCOUNT_DISABLED', message: 'Session is no longer active.' });
@@ -53,6 +58,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         email: payload.email,
         role: user.role,
         fullName: payload.fullName,
+        mustChangePassword: Boolean(user.must_change_password),
       };
     }
 
@@ -61,6 +67,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: payload.email,
       role: payload.role,
       fullName: payload.fullName,
+      mustChangePassword: Boolean(payload.mustChangePassword),
     };
   }
 }
