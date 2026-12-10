@@ -125,6 +125,14 @@ export function runValidationEngine(
         });
       }
     }
+  } else if (extraction.invoice_date?.source && String(extraction.invoice_date.source).trim()) {
+    issues.push({
+      code: 'INVALID_DATE',
+      severity: 'error',
+      field: 'invoice_date',
+      message: `Extracted date text '${extraction.invoice_date.source}' is not a valid calendar date.`,
+      details: { raw: extraction.invoice_date.source },
+    });
   }
 
   // 3. Currency ISO 4217 (INVALID_CURRENCY)

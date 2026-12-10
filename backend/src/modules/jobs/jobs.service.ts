@@ -8,6 +8,7 @@ import { ParsedPagePayload, ProcessingClient, ProcessingClientError } from '../.
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 import { DatabaseService } from '../../database/database.service';
 import { SearchService } from '../search/search.service';
+import { isValidIsoDate } from '../validation/validation.engine';
 import { ValidationService } from '../validation/validation.service';
 import { ExtractionInput } from '../validation/validation.types';
 
@@ -550,7 +551,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     };
 
     const safeDate =
-      ex.invoice_date.value && /^\d{4}-\d{2}-\d{2}$/.test(ex.invoice_date.value)
+      ex.invoice_date.value && isValidIsoDate(ex.invoice_date.value)
         ? ex.invoice_date.value
         : null;
     const safeNum = (v: string | null) => (v && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
@@ -781,8 +782,13 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       this.emit(documentId, jobId, 'done', finalStatus, 100, `Completed in ${totalMs}ms`);
     } catch (err) {
       const msg = (err as Error).message || 'Processing failed';
-      const errorCode = classifyErrorCode(msg);
+      const pgCode = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : '';
+      const isDbDataOrConstraintError = /^2[23]/.test(pgCode);
+      const isNonRetryableHttp = err instanceof ProcessingClientError && !err.isRetryable;
+      const errorCode = isDbDataOrConstraintError ? 'DB_DATA_ERROR' : classifyErrorCode(msg);
       const isPermanent =
+        isDbDataOrConstraintError ||
+        isNonRetryableHttp ||
         errorCode === 'PASSWORD_REQUIRED' ||
         errorCode === 'PDF_TRUNCATED' ||
         errorCode === 'UNSUPPORTED_FILE_TYPE';

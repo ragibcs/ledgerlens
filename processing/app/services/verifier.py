@@ -86,10 +86,12 @@ def normalize_date_str(raw: str | None) -> str | None:
     val_clean = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", val, flags=re.IGNORECASE)
     for fmt in DATE_FORMATS:
         try:
-            return datetime.strptime(val_clean, fmt).strftime("%Y-%m-%d")
+            parsed = datetime.strptime(val_clean, fmt)
+            if 1900 <= parsed.year <= 2100:
+                return parsed.strftime("%Y-%m-%d")
         except ValueError:
             continue
-    return val
+    return None
 
 
 def _collapse(text: str) -> str:
@@ -201,10 +203,16 @@ def verify_and_normalize_extraction(
                 field.value = None
                 field.confidence = 0.0
                 field.source = None
+            elif ambiguous:
+                field.value = val
+                field.confidence = min(field.confidence, 0.45)
+            elif normalized_date is None:
+                # LL-N03: Never emit an invalid calendar date (e.g. 2026-13-70) to Postgres DATE
+                field.source = field.source or val
+                field.value = None
+                field.confidence = min(field.confidence, 0.35)
             else:
-                field.value = val if ambiguous else normalized_date
-                if ambiguous:
-                    field.confidence = min(field.confidence, 0.45)
+                field.value = normalized_date
         elif name == "currency":
             code = val.upper()
             if code in ISO_CURRENCIES:
