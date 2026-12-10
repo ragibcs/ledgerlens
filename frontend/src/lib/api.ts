@@ -142,9 +142,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 }
 
 export function getFileUrl(documentId: string): string {
-  return `${API_BASE}/documents/${documentId}/file`;
+  const tok = getToken();
+  return `${API_BASE}/documents/${documentId}/file${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
 }
 
 export function getEventsUrl(documentId: string): string {
-  return `${API_BASE}/documents/${documentId}/events`;
+  const tok = getToken();
+  return `${API_BASE}/documents/${documentId}/events${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
 }
