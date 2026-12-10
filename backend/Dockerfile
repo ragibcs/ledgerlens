@@ -12,6 +12,7 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
-RUN mkdir -p /app/storage/uploads
+COPY migrations ./migrations
+RUN mkdir -p /app/storage/uploads /app/storage/tmp
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

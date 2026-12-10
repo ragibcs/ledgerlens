@@ -121,6 +121,7 @@ export class SearchService {
   }
 
   async search(query: SearchQuery) {
+    const t0 = Date.now();
     const mode = query.mode || 'hybrid';
     const q = (query.q || '').trim();
     const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100);
@@ -131,10 +132,10 @@ export class SearchService {
       q && (mode === 'semantic' || mode === 'hybrid') ? await this.semanticSearch(q, query, limit) : [];
 
     if (mode === 'keyword' || !q) {
-      return { mode: 'keyword', query: q, total: keywordHits.length, results: keywordHits };
+      return { mode: 'keyword', query: q, total: keywordHits.length, durationMs: Date.now() - t0, results: keywordHits };
     }
     if (mode === 'semantic') {
-      return { mode: 'semantic', query: q, total: semanticHits.length, results: semanticHits };
+      return { mode: 'semantic', query: q, total: semanticHits.length, durationMs: Date.now() - t0, results: semanticHits };
     }
 
     // Reciprocal Rank Fusion (RRF) for hybrid mode
@@ -161,7 +162,7 @@ export class SearchService {
       .slice(0, limit)
       .map((entry) => ({ ...entry.item, score: Number(entry.score.toFixed(4)) }));
 
-    return { mode: 'hybrid', query: q, total: merged.length, results: merged };
+    return { mode: 'hybrid', query: q, total: merged.length, durationMs: Date.now() - t0, results: merged };
   }
 
   private async keywordSearch(query: SearchQuery, limit: number): Promise<Array<Record<string, unknown>>> {

@@ -64,4 +64,17 @@ describe('Ledgerlight API (integration)', () => {
     expect(res.body).toHaveProperty('error.code');
     expect(res.body).toHaveProperty('error.message');
   });
+
+  it('POST /api/v1/documents/:id/reject requires authentication', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/documents/00000000-0000-0000-0000-000000000001/reject')
+      .send({ reason: 'Tampered scan' })
+      .expect(401);
+    expect(res.body).toHaveProperty('error.code');
+  });
+
+  it('POST /api/v1/jobs/reprocess-failed requires authentication', async () => {
+    const res = await request(app.getHttpServer()).post('/api/v1/jobs/reprocess-failed').expect(401);
+    expect(res.body).toHaveProperty('error.code');
+  });
 });

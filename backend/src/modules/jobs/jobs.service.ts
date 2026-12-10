@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@n
 import { ConfigService } from '@nestjs/config';
 import { FlowProducer, Job, Queue, Worker } from 'bullmq';
 import * as fs from 'fs';
+import Redis from 'ioredis';
 import { Observable, Subject, filter, map } from 'rxjs';
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 import { DatabaseService } from '../../database/database.service';
@@ -26,8 +27,64 @@ export interface ProcessDocumentJobData {
   forceExtract?: boolean;
 }
 
+interface ParsedPagePayload {
+  page_no: number;
+  page_hash: string;
+  text: string;
+  ocr_used: boolean;
+  ocr_confidence: number | null;
+  sheet_name: string | null;
+  metadata: Record<string, unknown>;
+}
+
 const QUEUE_NAME = 'ledgerlight-documents';
 const PAGE_QUEUE_NAME = 'ledgerlight-page-batches';
+const EVENTS_CHANNEL = 'ledgerlight:doc-events';
+
+function classifyErrorCode(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('password-protected') || lower.includes('encrypted')) return 'PASSWORD_REQUIRED';
+  if (lower.includes('corrupted') || lower.includes('xref') || lower.includes('truncated')) return 'PDF_TRUNCATED';
+  if (lower.includes('timeout') || lower.includes('timed out')) return 'LLM_TIMEOUT';
+  if (lower.includes('unsupported')) return 'UNSUPPORTED_FILE_TYPE';
+  return 'PROCESSING_ERROR';
+}
+
+function mapSpreadsheetRowToExtraction(row: Record<string, unknown>): ExtractionInput | null {
+  const get = (...keys: string[]): string | null => {
+    for (const [k, v] of Object.entries(row)) {
+      const nk = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (keys.includes(nk) && v !== null && v !== undefined && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+    return null;
+  };
+
+  const invoiceNo = get('invoiceno', 'invoicenumber', 'invoice', 'invno', 'inv');
+  const supplier = get('supplier', 'suppliername', 'vendor', 'vendorname', 'seller');
+  const total = get('total', 'amount', 'totaldue', 'grandtotal', 'amountdue');
+
+  if (!invoiceNo && !total) return null;
+
+  const mk = (val: string | null, conf = 0.95) => ({
+    value: val,
+    confidence: val ? conf : 0.0,
+    source: val,
+  });
+
+  return {
+    invoice_number: mk(invoiceNo),
+    invoice_date: mk(get('invoicedate', 'date', 'issuedate')),
+    supplier_name: mk(supplier),
+    customer_name: mk(get('customer', 'customername', 'buyer', 'client')),
+    subtotal: mk(get('subtotal', 'net', 'netamount')),
+    tax: mk(get('tax', 'vat', 'gst')),
+    total: mk(total),
+    currency: mk(get('currency', 'curr', 'ccy')),
+    line_items: [],
+  };
+}
 
 @Injectable()
 export class JobsService implements OnModuleInit, OnModuleDestroy {
@@ -36,6 +93,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   private flowProducer: FlowProducer | null = null;
   private worker: Worker | null = null;
   private pageWorker: Worker | null = null;
+  private pubRedis: Redis | null = null;
+  private subRedis: Redis | null = null;
   private readonly events$ = new Subject<DocumentProgressEvent>();
 
   constructor(
@@ -72,11 +131,30 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     this.pageQueue = new Queue(PAGE_QUEUE_NAME, { connection });
     this.flowProducer = new FlowProducer({ connection });
 
+    // Multi-replica SSE via Redis Pub/Sub
+    this.pubRedis = new Redis(connection);
+    this.subRedis = new Redis(connection);
+    this.subRedis.subscribe(EVENTS_CHANNEL).catch(() => {});
+    this.subRedis.on('message', (_channel, msg) => {
+      try {
+        const parsed = JSON.parse(msg) as DocumentProgressEvent;
+        this.events$.next(parsed);
+      } catch {
+        // ignore malformed event
+      }
+    });
+
     const concurrency = this.config.get<number>('queueConcurrency') || 4;
+    const rateLimit = this.config.get<number>('llmRateLimitPerMin') || 30;
+
     this.worker = new Worker<ProcessDocumentJobData>(
       QUEUE_NAME,
       async (job) => this.processDocument(job),
-      { connection, concurrency },
+      {
+        connection,
+        concurrency,
+        limiter: { max: rateLimit, duration: 60_000 },
+      },
     );
 
     this.pageWorker = new Worker(
@@ -86,7 +164,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     );
 
     this.worker.on('failed', (job, err) => {
-      this.logger.error(`Job failed: ${err.message}`, err.stack, {
+      this.logger.error(`Job attempt ${job?.attemptsMade ?? 1} failed: ${err.message}`, err.stack, {
         document_id: job?.data?.documentId,
         job_id: job?.id,
       });
@@ -100,6 +178,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       this.flowProducer?.close(),
       this.queue?.close(),
       this.pageQueue?.close(),
+      this.pubRedis?.quit(),
+      this.subRedis?.quit(),
     ]);
   }
 
@@ -110,8 +190,15 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private emit(documentId: string, jobId: string, stage: string, status: string, progress: number, message: string) {
-    this.events$.next({
+  private emit(
+    documentId: string,
+    jobId: string,
+    stage: string,
+    status: string,
+    progress: number,
+    message: string,
+  ) {
+    const payload: DocumentProgressEvent = {
       documentId,
       jobId,
       stage,
@@ -119,7 +206,14 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       progress,
       message,
       timestamp: new Date().toISOString(),
-    });
+    };
+    if (this.pubRedis) {
+      this.pubRedis.publish(EVENTS_CHANNEL, JSON.stringify(payload)).catch(() => {
+        this.events$.next(payload);
+      });
+    } else {
+      this.events$.next(payload);
+    }
   }
 
   private async logStage(
@@ -172,6 +266,18 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     return { documentId, jobId, status: 'queued' };
   }
 
+  async reprocessAllFailed() {
+    const failed = await this.db.query<{ id: string }>(
+      `SELECT id FROM documents WHERE status = 'failed' ORDER BY uploaded_at DESC LIMIT 50`,
+    );
+    const queued: Array<{ documentId: string; jobId: string }> = [];
+    for (const row of failed.rows) {
+      const jobId = await this.enqueueDocument(row.id, { forceExtract: true });
+      queued.push({ documentId: row.id, jobId });
+    }
+    return { reprocessed: queued.length, jobs: queued };
+  }
+
   async listJobs(limit = 50) {
     const res = await this.db.query(
       `SELECT pe.id, pe.document_id, d.filename, d.status AS document_status,
@@ -197,7 +303,9 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private async processPageBatch(job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number }>) {
+  private async processPageBatch(
+    job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number }>,
+  ) {
     const { documentId, storedPath, filename, startPage, endPage } = job.data;
     const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
     const fileBuf = fs.readFileSync(storedPath);
@@ -216,9 +324,183 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     return resp.json();
   }
 
+  private async parseWithLargePdfFanOut(
+    documentId: string,
+    jobId: string,
+    storedPath: string,
+    filename: string,
+    mime: string,
+  ): Promise<{
+    source_type: string;
+    page_count: number;
+    ocr_used: boolean;
+    pages: ParsedPagePayload[];
+    spreadsheet_rows: Array<Record<string, unknown>>;
+  }> {
+    const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
+    const threshold = this.config.get<number>('largePdfPageThreshold') || 20;
+    const fileBuf = fs.readFileSync(storedPath);
+
+    // Fast header inspection for PDFs to decide whether to fan out in bounded 10-page batches
+    if (mime === 'application/pdf') {
+      const inspectForm = new FormData();
+      inspectForm.append('file', new Blob([fileBuf]), filename);
+      const inspectResp = await fetch(`${pyUrl}/inspect`, { method: 'POST', body: inspectForm });
+      if (inspectResp.ok) {
+        const info = (await inspectResp.json()) as { page_count: number };
+        if (info.page_count > threshold) {
+          const batchSize = 10;
+          const allPages: ParsedPagePayload[] = [];
+          let anyOcr = false;
+          let anyDigital = false;
+
+          for (let start = 1; start <= info.page_count; start += batchSize) {
+            const end = Math.min(info.page_count, start + batchSize - 1);
+            const batchForm = new FormData();
+            batchForm.append('file', new Blob([fileBuf]), filename);
+            batchForm.append('document_id', documentId);
+            batchForm.append('job_id', jobId);
+            batchForm.append('start_page', String(start));
+            batchForm.append('end_page', String(end));
+
+            const batchResp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: batchForm });
+            if (!batchResp.ok) {
+              throw new Error(`Batch ${start}-${end} parse failed (${batchResp.status}): ${await batchResp.text()}`);
+            }
+            const batchData = (await batchResp.json()) as {
+              ocr_used: boolean;
+              pages: ParsedPagePayload[];
+            };
+            for (const p of batchData.pages) {
+              if (p.ocr_used) anyOcr = true;
+              else anyDigital = true;
+              allPages.push(p);
+            }
+            const pct = Math.min(44, 15 + Math.round((end / info.page_count) * 29));
+            this.emit(documentId, jobId, 'parse', 'processing', pct, `Parsed ${end} / ${info.page_count} pages`);
+          }
+
+          const sourceType = anyOcr && anyDigital ? 'pdf_mixed' : anyOcr ? 'pdf_scanned' : 'pdf_digital';
+          return {
+            source_type: sourceType,
+            page_count: info.page_count,
+            ocr_used: anyOcr,
+            pages: allPages,
+            spreadsheet_rows: [],
+          };
+        }
+      }
+    }
+
+    const form = new FormData();
+    form.append('file', new Blob([fileBuf]), filename);
+    form.append('document_id', documentId);
+    form.append('job_id', jobId);
+
+    const parseResp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: form });
+    if (!parseResp.ok) {
+      const errBody = await parseResp.text();
+      throw new Error(`Parse failed (${parseResp.status}): ${errBody}`);
+    }
+    return parseResp.json() as Promise<{
+      source_type: string;
+      page_count: number;
+      ocr_used: boolean;
+      pages: ParsedPagePayload[];
+      spreadsheet_rows: Array<Record<string, unknown>>;
+    }>;
+  }
+
+  private async persistAndValidateExtraction(
+    documentId: string,
+    sha256: string,
+    segmentIndex: number,
+    ex: ExtractionInput,
+    providerUsed: string,
+    modelUsed: string,
+  ) {
+    const fieldConf = {
+      invoice_number: ex.invoice_number.confidence,
+      invoice_date: ex.invoice_date.confidence,
+      supplier_name: ex.supplier_name.confidence,
+      customer_name: ex.customer_name.confidence,
+      subtotal: ex.subtotal.confidence,
+      tax: ex.tax.confidence,
+      total: ex.total.confidence,
+      currency: ex.currency.confidence,
+    };
+    const sourceSnippets = {
+      invoice_number: ex.invoice_number.source ?? null,
+      invoice_date: ex.invoice_date.source ?? null,
+      supplier_name: ex.supplier_name.source ?? null,
+      customer_name: ex.customer_name.source ?? null,
+      subtotal: ex.subtotal.source ?? null,
+      tax: ex.tax.source ?? null,
+      total: ex.total.source ?? null,
+      currency: ex.currency.source ?? null,
+    };
+
+    const safeDate =
+      ex.invoice_date.value && /^\d{4}-\d{2}-\d{2}$/.test(ex.invoice_date.value)
+        ? ex.invoice_date.value
+        : null;
+    const safeNum = (v: string | null) => (v && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
+    const safeCur = ex.currency.value && ex.currency.value.length === 3 ? ex.currency.value.toUpperCase() : null;
+
+    const insertedExt = await this.db.query<{ id: string }>(
+      `INSERT INTO extractions (
+         document_id, segment_index, invoice_no, invoice_date, supplier, customer,
+         subtotal, tax, total, currency, raw_json, field_confidence,
+         source_snippets, llm_provider, llm_model
+       ) VALUES (
+         $1, $2, $3, $4::date, $5, $6,
+         $7::numeric, $8::numeric, $9::numeric, $10, $11::jsonb, $12::jsonb,
+         $13::jsonb, $14, $15
+       ) RETURNING id`,
+      [
+        documentId,
+        segmentIndex,
+        ex.invoice_number.value,
+        safeDate,
+        ex.supplier_name.value,
+        ex.customer_name.value,
+        safeNum(ex.subtotal.value),
+        safeNum(ex.tax.value),
+        safeNum(ex.total.value),
+        safeCur,
+        JSON.stringify(ex),
+        JSON.stringify(fieldConf),
+        JSON.stringify(sourceSnippets),
+        providerUsed,
+        modelUsed,
+      ],
+    );
+    const extractionId = insertedExt.rows[0].id;
+
+    for (let i = 0; i < (ex.line_items || []).length; i++) {
+      const li = ex.line_items[i];
+      await this.db.query(
+        `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
+         VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
+        [
+          extractionId,
+          i,
+          li.description,
+          safeNum(li.quantity),
+          safeNum(li.unit_price),
+          safeNum(li.amount),
+          li.confidence ?? 0,
+        ],
+      );
+    }
+
+    return this.validationService.validateAndPersist(documentId, extractionId, sha256, ex);
+  }
+
   private async processDocument(job: Job<ProcessDocumentJobData>) {
     const { documentId, provider, model, forceExtract } = job.data;
     const jobId = String(job.id);
+    const attempt = (job.attemptsMade || 0) + 1;
     const startTotal = Date.now();
     const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
 
@@ -234,36 +516,18 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       const doc = docRes.rows[0];
       if (!doc) throw new Error('Document row missing');
 
-      // Stage 1: Parse + OCR
+      // Stage 1: Parse + OCR (with page-batch fan-out for large PDFs)
       const tParse = Date.now();
-      await this.logStage(documentId, jobId, 'parse', 'started');
-      this.emit(documentId, jobId, 'parse', 'started', 20, 'Parsing document and running OCR if needed');
+      await this.logStage(documentId, jobId, 'parse', 'started', undefined, undefined, { attempt });
+      this.emit(documentId, jobId, 'parse', 'started', 15, 'Parsing document and running OCR if needed');
 
-      const fileBuf = fs.readFileSync(doc.stored_path);
-      const form = new FormData();
-      form.append('file', new Blob([fileBuf]), doc.filename);
-      form.append('document_id', documentId);
-      form.append('job_id', jobId);
-
-      const parseResp = await fetch(`${pyUrl}/parse`, { method: 'POST', body: form });
-      if (!parseResp.ok) {
-        const errBody = await parseResp.text();
-        throw new Error(`Parse failed (${parseResp.status}): ${errBody}`);
-      }
-      const parsed = (await parseResp.json()) as {
-        source_type: string;
-        page_count: number;
-        ocr_used: boolean;
-        pages: Array<{
-          page_no: number;
-          page_hash: string;
-          text: string;
-          ocr_used: boolean;
-          ocr_confidence: number | null;
-          sheet_name: string | null;
-          metadata: Record<string, unknown>;
-        }>;
-      };
+      const parsed = await this.parseWithLargePdfFanOut(
+        documentId,
+        jobId,
+        doc.stored_path,
+        doc.filename,
+        doc.mime,
+      );
 
       await this.db.withTransaction(async (client) => {
         await client.query('DELETE FROM document_pages WHERE document_id = $1', [documentId]);
@@ -296,156 +560,139 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       });
       this.emit(documentId, jobId, 'parse', 'completed', 45, `Parsed ${parsed.page_count} page(s)`);
 
-      // Stage 2: Extract with Multi-LLM Router
+      // Stage 2: Segment & Extract (multi-invoice PDFs + multi-row spreadsheets)
       const tExt = Date.now();
       await this.logStage(documentId, jobId, 'extract', 'started');
-      this.emit(documentId, jobId, 'extract', 'started', 55, 'Running structured LLM extraction');
+      this.emit(documentId, jobId, 'extract', 'started', 55, 'Segmenting and extracting invoice fields');
 
-      const fullText = parsed.pages.map((p) => p.text).join('\n\n');
-      const extResp = await fetch(`${pyUrl}/extract`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          document_id: documentId,
-          job_id: jobId,
-          text: fullText,
-          provider: provider || undefined,
-          model: model || undefined,
-          force_extract: Boolean(forceExtract),
-        }),
-      });
-      if (!extResp.ok) {
-        const errBody = await extResp.text();
-        throw new Error(`Extraction failed (${extResp.status}): ${errBody}`);
-      }
-      const extData = (await extResp.json()) as {
-        document_class: string;
-        provider_used: string;
-        model_used: string;
-        extraction: ExtractionInput;
-        unverified_fields: string[];
-      };
+      let anyNeedsReview = false;
+      let totalIssues = 0;
+      let docClass = 'invoice';
 
-      const ex = extData.extraction;
-      const fieldConf = {
-        invoice_number: ex.invoice_number.confidence,
-        invoice_date: ex.invoice_date.confidence,
-        supplier_name: ex.supplier_name.confidence,
-        customer_name: ex.customer_name.confidence,
-        subtotal: ex.subtotal.confidence,
-        tax: ex.tax.confidence,
-        total: ex.total.confidence,
-        currency: ex.currency.confidence,
-      };
-      const sourceSnippets = {
-        invoice_number: ex.invoice_number.source ?? null,
-        invoice_date: ex.invoice_date.source ?? null,
-        supplier_name: ex.supplier_name.source ?? null,
-        customer_name: ex.customer_name.source ?? null,
-        subtotal: ex.subtotal.source ?? null,
-        tax: ex.tax.source ?? null,
-        total: ex.total.source ?? null,
-        currency: ex.currency.source ?? null,
-      };
+      const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(parsed.source_type);
+      const mappedSheetExtractions = isSpreadsheet
+        ? (parsed.spreadsheet_rows || [])
+            .map((r) => mapSpreadsheetRowToExtraction(r))
+            .filter((x): x is ExtractionInput => x !== null)
+        : [];
 
-      const safeDate =
-        ex.invoice_date.value && /^\d{4}-\d{2}-\d{2}$/.test(ex.invoice_date.value)
-          ? ex.invoice_date.value
-          : null;
-      const safeNum = (v: string | null) => (v && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
-      const safeCur = ex.currency.value && ex.currency.value.length === 3 ? ex.currency.value.toUpperCase() : null;
+      if (mappedSheetExtractions.length > 0) {
+        docClass = 'spreadsheet';
+        for (let idx = 0; idx < mappedSheetExtractions.length; idx++) {
+          const valRes = await this.persistAndValidateExtraction(
+            documentId,
+            doc.sha256,
+            idx,
+            mappedSheetExtractions[idx],
+            'spreadsheet_parser',
+            'pandas-row-mapper',
+          );
+          if (valRes.needsReview) anyNeedsReview = true;
+          totalIssues += valRes.issues.length;
+        }
+        await this.logStage(documentId, jobId, 'extract', 'completed', Date.now() - tExt, undefined, {
+          provider: 'spreadsheet_parser',
+          segments: mappedSheetExtractions.length,
+        });
+      } else {
+        // Segment multi-page documents via Python /segment
+        let segments: Array<{ segment_index: number; text: string }> = [
+          { segment_index: 0, text: parsed.pages.map((p) => p.text).join('\n\n') },
+        ];
+        if (parsed.pages.length > 1) {
+          const segResp = await fetch(`${pyUrl}/segment?is_spreadsheet=${isSpreadsheet}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(parsed.pages),
+          });
+          if (segResp.ok) {
+            const segList = (await segResp.json()) as Array<{ segment_index: number; text: string }>;
+            if (segList.length > 0) segments = segList;
+          }
+        }
 
-      const insertedExt = await this.db.query<{ id: string }>(
-        `INSERT INTO extractions (
-           document_id, invoice_no, invoice_date, supplier, customer,
-           subtotal, tax, total, currency, raw_json, field_confidence,
-           source_snippets, llm_provider, llm_model
-         ) VALUES (
-           $1, $2, $3::date, $4, $5,
-           $6::numeric, $7::numeric, $8::numeric, $9, $10::jsonb, $11::jsonb,
-           $12::jsonb, $13, $14
-         ) RETURNING id`,
-        [
-          documentId,
-          ex.invoice_number.value,
-          safeDate,
-          ex.supplier_name.value,
-          ex.customer_name.value,
-          safeNum(ex.subtotal.value),
-          safeNum(ex.tax.value),
-          safeNum(ex.total.value),
-          safeCur,
-          JSON.stringify(ex),
-          JSON.stringify(fieldConf),
-          JSON.stringify(sourceSnippets),
-          extData.provider_used,
-          extData.model_used,
-        ],
-      );
-      const extractionId = insertedExt.rows[0].id;
+        for (const seg of segments) {
+          const extResp = await fetch(`${pyUrl}/extract`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              document_id: documentId,
+              job_id: jobId,
+              text: seg.text,
+              provider: provider || undefined,
+              model: model || undefined,
+              force_extract: Boolean(forceExtract),
+            }),
+          });
+          if (!extResp.ok) {
+            const errBody = await extResp.text();
+            throw new Error(`Extraction failed (${extResp.status}): ${errBody}`);
+          }
+          const extData = (await extResp.json()) as {
+            document_class: string;
+            provider_used: string;
+            model_used: string;
+            extraction: ExtractionInput;
+            unverified_fields: string[];
+          };
+          docClass = extData.document_class;
+          const valRes = await this.persistAndValidateExtraction(
+            documentId,
+            doc.sha256,
+            seg.segment_index,
+            extData.extraction,
+            extData.provider_used,
+            extData.model_used,
+          );
+          if (valRes.needsReview) anyNeedsReview = true;
+          totalIssues += valRes.issues.length;
+        }
 
-      for (let i = 0; i < (ex.line_items || []).length; i++) {
-        const li = ex.line_items[i];
-        await this.db.query(
-          `INSERT INTO line_items (extraction_id, line_order, description, qty, unit_price, amount, confidence)
-           VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7)`,
-          [
-            extractionId,
-            i,
-            li.description,
-            safeNum(li.quantity),
-            safeNum(li.unit_price),
-            safeNum(li.amount),
-            li.confidence ?? 0,
-          ],
-        );
+        await this.logStage(documentId, jobId, 'extract', 'completed', Date.now() - tExt, undefined, {
+          segments: segments.length,
+          issues: totalIssues,
+        });
       }
 
-      await this.logStage(documentId, jobId, 'extract', 'completed', Date.now() - tExt, undefined, {
-        provider: extData.provider_used,
-        model: extData.model_used,
-        unverified_fields: extData.unverified_fields,
-      });
-      this.emit(documentId, jobId, 'extract', 'completed', 75, `Extracted via ${extData.provider_used}`);
+      this.emit(documentId, jobId, 'validate', 'completed', 85, `Validation found ${totalIssues} issue(s)`);
 
-      // Stage 3: Validate
-      const tVal = Date.now();
-      await this.logStage(documentId, jobId, 'validate', 'started');
-      const valResult = await this.validationService.validateAndPersist(
-        documentId,
-        extractionId,
-        doc.sha256,
-        ex,
-      );
-      await this.logStage(documentId, jobId, 'validate', 'completed', Date.now() - tVal, undefined, {
-        issue_count: valResult.issues.length,
-        needs_review: valResult.needsReview,
-      });
-      this.emit(documentId, jobId, 'validate', 'completed', 88, `Validation found ${valResult.issues.length} issue(s)`);
-
-      // Stage 4: Hybrid Index (Postgres tsvector + Qdrant vectors)
+      // Stage 3: Hybrid Index (Postgres tsvector + Qdrant vectors)
       const tIdx = Date.now();
       await this.logStage(documentId, jobId, 'index', 'started');
       await this.searchService.indexDocumentChunks(documentId, parsed.pages);
       await this.logStage(documentId, jobId, 'index', 'completed', Date.now() - tIdx);
 
-      const finalStatus = valResult.needsReview ? 'needs_review' : 'completed';
+      const finalStatus = anyNeedsReview ? 'needs_review' : 'completed';
       const totalMs = Date.now() - startTotal;
       await this.db.query(
         `UPDATE documents
          SET status = $2, document_class = $3, processing_ms = $4, error_message = NULL, updated_at = NOW()
          WHERE id = $1`,
-        [documentId, finalStatus, extData.document_class, totalMs],
+        [documentId, finalStatus, docClass, totalMs],
       );
       this.emit(documentId, jobId, 'done', finalStatus, 100, `Completed in ${totalMs}ms`);
     } catch (err) {
       const msg = (err as Error).message || 'Processing failed';
-      await this.db.query(
-        `UPDATE documents SET status = 'failed', error_message = $2, processing_ms = $3, updated_at = NOW() WHERE id = $1`,
-        [documentId, msg, Date.now() - startTotal],
+      const errorCode = classifyErrorCode(msg);
+      const isFinalAttempt = attempt >= (job.opts.attempts || 3);
+
+      await this.logStage(
+        documentId,
+        jobId,
+        'pipeline',
+        isFinalAttempt ? 'failed' : 'retrying',
+        Date.now() - startTotal,
+        msg,
+        { attempt, error_code: errorCode },
       );
-      await this.logStage(documentId, jobId, 'pipeline', 'failed', Date.now() - startTotal, msg);
-      this.emit(documentId, jobId, 'pipeline', 'failed', 100, msg);
+
+      if (isFinalAttempt) {
+        await this.db.query(
+          `UPDATE documents SET status = 'failed', error_message = $2, processing_ms = $3, updated_at = NOW() WHERE id = $1`,
+          [documentId, `${errorCode}: ${msg}`, Date.now() - startTotal],
+        );
+        this.emit(documentId, jobId, 'pipeline', 'failed', 100, `${errorCode}: ${msg}`);
+      }
       throw err;
     }
   }
