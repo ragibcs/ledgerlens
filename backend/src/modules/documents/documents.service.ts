@@ -336,13 +336,15 @@ export class DocumentsService {
         extract: string;
         validate: string;
         indexed: string;
+        index_failed: string;
       }>(
         `SELECT
            COUNT(*) FILTER (WHERE status = 'queued')::text AS ingest,
            COUNT(*) FILTER (WHERE status = 'processing' AND page_count = 0)::text AS read,
            COUNT(*) FILTER (WHERE status = 'processing' AND page_count > 0)::text AS extract,
            COUNT(*) FILTER (WHERE status = 'needs_review')::text AS validate,
-           COUNT(*) FILTER (WHERE status IN ('completed', 'approved'))::text AS indexed
+           COUNT(*) FILTER (WHERE index_status = 'indexed')::text AS indexed,
+           COUNT(*) FILTER (WHERE index_status = 'failed')::text AS index_failed
          FROM documents`,
       ),
       this.db.query(
@@ -373,6 +375,7 @@ export class DocumentsService {
         extract: Number(pipelineRes.rows[0]?.extract || 0),
         validate: Number(pipelineRes.rows[0]?.validate || 0),
         indexed: Number(pipelineRes.rows[0]?.indexed || 0),
+        indexFailed: Number(pipelineRes.rows[0]?.index_failed || 0),
       },
       queue,
       needsReviewDocuments: needsReviewList.items,
