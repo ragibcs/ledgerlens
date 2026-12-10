@@ -3,7 +3,22 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, Eye, FileText, RefreshCw, Save, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Download,
+  Eye,
+  FileText,
+  History,
+  Keyboard,
+  RefreshCw,
+  RotateCw,
+  Save,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
@@ -15,6 +30,19 @@ interface DocumentDetailResponse {
   pages: Array<{ page_no: number; text: string; ocr_used: boolean; ocr_confidence: number | null; sheet_name: string | null }>;
   history: Array<{ id: string; stage: string; status: string; duration_ms: number | null; error: string | null; created_at: string }>;
   segments?: Array<{ id: string; segment_index: number; invoice_no: string | null; supplier: string | null; total: string | null }>;
+}
+
+interface ExtractionVersionItem {
+  id: string;
+  version: number;
+  is_current: boolean;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  supplier: string | null;
+  total: string | null;
+  currency: string | null;
+  llm_provider: string | null;
+  created_at: string;
 }
 
 const PIN_FIELDS: Array<{ key: keyof ExtractionDetail['fields']; pin: number; label: string; mono?: boolean }> = [
@@ -33,12 +61,20 @@ const PIN_FIELDS: Array<{ key: keyof ExtractionDetail['fields']; pin: number; la
  */
 function renderPinnedText(
   text: string,
-  snippets: Array<{ pin: number; snippet: string; isError: boolean }>,
+  snippets: Array<{ key: keyof ExtractionDetail['fields']; pin: number; snippet: string; isError: boolean }>,
+  activeField: keyof ExtractionDetail['fields'] | null,
+  onSelectPin: (fieldKey: keyof ExtractionDetail['fields']) => void,
 ): React.ReactNode[] {
   if (!snippets.length || !text) return [text];
 
   const lower = text.toLowerCase();
-  const spans: Array<{ start: number; end: number; pin: number; isError: boolean }> = [];
+  const spans: Array<{
+    start: number;
+    end: number;
+    key: keyof ExtractionDetail['fields'];
+    pin: number;
+    isError: boolean;
+  }> = [];
 
   for (const s of snippets) {
     const needle = s.snippet.trim().toLowerCase();
@@ -48,7 +84,7 @@ function renderPinnedText(
     const end = idx + needle.length;
     const overlaps = spans.some((sp) => idx < sp.end && end > sp.start);
     if (!overlaps) {
-      spans.push({ start: idx, end, pin: s.pin, isError: s.isError });
+      spans.push({ start: idx, end, key: s.key, pin: s.pin, isError: s.isError });
     }
   }
 
@@ -61,11 +97,21 @@ function renderPinnedText(
     if (sp.start > cursor) {
       nodes.push(text.slice(cursor, sp.start));
     }
+    const isActive = activeField === sp.key;
     nodes.push(
-      <span key={`${sp.start}-${sp.pin}`} className="inline">
+      <button
+        key={`${sp.start}-${sp.pin}`}
+        type="button"
+        data-pin-field={sp.key}
+        onClick={() => onSelectPin(sp.key)}
+        title={`Jump to field #${sp.pin}`}
+        className={`inline text-left cursor-pointer rounded transition-all ${
+          isActive ? 'ring-2 ring-ink ring-offset-1' : 'hover:opacity-85'
+        }`}
+      >
         <span className={`ll-pin mr-1 ${sp.isError ? 'll-pin-error' : ''}`}>{sp.pin}</span>
         <mark className={sp.isError ? 'll-hl-error' : 'll-hl'}>{text.slice(sp.start, sp.end)}</mark>
-      </span>,
+      </button>,
     );
     cursor = sp.end;
   }
@@ -102,6 +148,12 @@ export default function DocumentReviewPage() {
   const [rejectReason, setRejectReason] = useState('');
   const [approveOpen, setApproveOpen] = useState(false);
   const [approveReason, setApproveReason] = useState('');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [activeField, setActiveField] = useState<keyof ExtractionDetail['fields'] | null>(null);
+  const [zoomPct, setZoomPct] = useState(100);
+  const [rotationDeg, setRotationDeg] = useState(0);
+  const [versions, setVersions] = useState<ExtractionVersionItem[]>([]);
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
 
   const dirtyFieldsRef = React.useRef(dirtyFields);
   const lineItemsDirtyRef = React.useRef(lineItemsDirty);
@@ -118,6 +170,9 @@ export default function DocumentReviewPage() {
       try {
         const extData = await apiFetch<ExtractionDetail>(`/documents/${docId}/extraction?segment=${segmentIdx}`);
         setExtraction(extData);
+        apiFetch<{ versions: ExtractionVersionItem[] }>(`/documents/${docId}/extraction/versions?segment=${segmentIdx}`)
+          .then((vRes) => setVersions(vRes.versions || []))
+          .catch(() => setVersions([]));
         const curCode = extData.fields.currency?.value;
         setFormState((prev) => {
           const next = { ...prev };
@@ -193,16 +248,57 @@ export default function DocumentReviewPage() {
 
   const pinSnippets = useMemo(() => {
     if (!showPins || !extraction) return [];
-    const list: Array<{ pin: number; snippet: string; isError: boolean }> = [];
+    const list: Array<{ key: keyof ExtractionDetail['fields']; pin: number; snippet: string; isError: boolean }> = [];
     for (const f of PIN_FIELDS) {
       const field = extraction.fields[f.key];
+      // LL-N10: Never show stale AI pin for manually edited fields
+      if (field?.confidence === null || field?.editedBy) continue;
       const snip = field?.source || field?.value;
       if (snip && snip.trim().length >= 2) {
-        list.push({ pin: f.pin, snippet: snip.trim(), isError: errorFields.has(f.key) });
+        list.push({ key: f.key, pin: f.pin, snippet: snip.trim(), isError: errorFields.has(f.key) });
       }
     }
     return list;
   }, [showPins, extraction, errorFields]);
+
+  const handleSelectPin = useCallback((fieldKey: keyof ExtractionDetail['fields']) => {
+    setActiveField(fieldKey);
+    setRightTab('fields');
+    setMobileTab('fields');
+    const el = document.getElementById(`field-${fieldKey}`);
+    if (el) {
+      el.focus();
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const handleFocusField = useCallback((fieldKey: keyof ExtractionDetail['fields']) => {
+    setActiveField(fieldKey);
+    const pinEl = document.querySelector(`[data-pin-field="${fieldKey}"]`);
+    if (pinEl) {
+      pinEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const handleRestoreVersion = async (targetVersion: number) => {
+    setRestoringVersion(targetVersion);
+    setBanner(null);
+    try {
+      const restored = await apiFetch<ExtractionDetail>(
+        `/documents/${docId}/extraction/restore/${targetVersion}?segment=${segmentIdx}`,
+        { method: 'POST' },
+      );
+      setExtraction(restored);
+      setDirtyFields(new Set());
+      setLineItemsDirty(false);
+      setBanner({ type: 'ok', text: `Restored extraction values from v${targetVersion} (now v${restored.version}).` });
+      void loadData();
+    } catch (err) {
+      setBanner({ type: 'er', text: (err as Error).message });
+    } finally {
+      setRestoringVersion(null);
+    }
+  };
 
   const saveFields = async (overrides?: Record<string, string | null>, reason?: string) => {
     setSaving(true);
@@ -332,6 +428,44 @@ export default function DocumentReviewPage() {
   const doc = detail?.document;
   const fileUrl = getFileUrl(docId);
 
+  // High-throughput HITL keyboard shortcuts (Ctrl/Cmd+S, Ctrl/Cmd+Enter, Alt+N, ?, Escape)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      if (e.key === 'Escape') {
+        setApproveOpen(false);
+        setRejectOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!saving && extraction) void saveFields();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        void handleApproveAndNext();
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        const flagged = PIN_FIELDS.find((f) => errorFields.has(f.key)) || PIN_FIELDS[0];
+        if (flagged) handleSelectPin(flagged.key);
+        return;
+      }
+      if (!inInput && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   return (
     <AppShell collapsed>
       <div className="flex flex-col min-h-screen">
@@ -358,24 +492,58 @@ export default function DocumentReviewPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             {doc && <StatusBadge status={doc.status} />}
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen((v) => !v)}
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              className="ll-btn h-10 px-2.5 text-xs"
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+            </button>
             <button type="button" onClick={handleReprocess} disabled={reprocessing} className="ll-btn h-10 text-xs">
               <RefreshCw className={`w-3.5 h-3.5 ${reprocessing ? 'animate-spin' : ''}`} />
               Reprocess
             </button>
             <button
               type="button"
-              onClick={() => setRejectOpen(true)}
+              onClick={() => {
+                setRejectOpen(true);
+                setApproveOpen(false);
+              }}
               className="ll-btn h-10 text-xs border-er text-er hover:bg-er-bg"
             >
               <X className="w-3.5 h-3.5" />
               Reject
             </button>
-            <button type="button" onClick={handleApproveAndNext} className="ll-btn ll-btn-primary h-10 text-xs whitespace-nowrap">
+            <button
+              type="button"
+              onClick={handleApproveAndNext}
+              title="Approve and advance (Ctrl/Cmd+Enter)"
+              className="ll-btn ll-btn-primary h-10 text-xs whitespace-nowrap"
+            >
               <Check className="w-3.5 h-3.5" />
               Approve and next
             </button>
           </div>
         </header>
+
+        {shortcutsOpen && (
+          <div className="mx-4 md:mx-6 mt-3 ll-card p-4 bg-card border-ink/20 space-y-2" role="dialog" aria-label="Keyboard shortcuts">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold">Keyboard shortcuts</div>
+              <button type="button" onClick={() => setShortcutsOpen(false)} className="text-xs text-mute hover:text-ink">
+                Close (Esc)
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 text-xs text-ink2">
+              <div><kbd className="px-1.5 py-0.5 rounded bg-chip font-mono">Ctrl/⌘ + S</kbd> Save edits</div>
+              <div><kbd className="px-1.5 py-0.5 rounded bg-chip font-mono">Ctrl/⌘ + ↵</kbd> Approve &amp; next</div>
+              <div><kbd className="px-1.5 py-0.5 rounded bg-chip font-mono">Alt + N</kbd> Jump to flagged field</div>
+              <div><kbd className="px-1.5 py-0.5 rounded bg-chip font-mono">?</kbd> Toggle shortcuts</div>
+            </div>
+          </div>
+        )}
 
         {approveOpen && (
           <div className="mx-4 md:mx-6 mt-3 ll-card p-4 border-wn/50 bg-wn-bg/50 space-y-3" role="dialog" aria-label="Acknowledge unresolved validation issues">
@@ -549,20 +717,82 @@ export default function DocumentReviewPage() {
               </div>
 
               {viewerMode === 'original' && doc ? (
-                <div className="bg-[#E9E1D0] h-[72vh] flex items-center justify-center p-3">
-                  {doc.mime === 'application/pdf' ? (
-                    <iframe src={fileUrl} title={doc.filename} className="w-full h-full rounded-lg bg-white shadow" />
-                  ) : doc.mime.startsWith('image/') ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={fileUrl} alt={doc.filename} className="max-h-full max-w-full object-contain rounded shadow" />
-                  ) : (
-                    <div className="bg-white rounded-lg p-6 text-center space-y-3">
-                      <div className="text-sm text-ink2">Inline preview not supported for {doc.mime}.</div>
-                      <a href={fileUrl} target="_blank" rel="noreferrer" className="ll-btn ll-btn-primary text-xs">
-                        Download original file
-                      </a>
-                    </div>
-                  )}
+                <div className="bg-[#E9E1D0] flex flex-col h-[72vh]">
+                  <div className="px-3 py-2 bg-card/90 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs">
+                    {doc.mime.startsWith('image/') ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setZoomPct((z) => Math.max(50, z - 25))}
+                          aria-label="Zoom out"
+                          className="ll-btn h-7 px-2 text-xs"
+                        >
+                          <ZoomOut className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setZoomPct(100);
+                            setRotationDeg(0);
+                          }}
+                          className="font-mono text-xs px-2 h-7 rounded bg-chip text-ink2"
+                        >
+                          {zoomPct}%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setZoomPct((z) => Math.min(250, z + 25))}
+                          aria-label="Zoom in"
+                          className="ll-btn h-7 px-2 text-xs"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRotationDeg((r) => (r + 90) % 360)}
+                          aria-label="Rotate image 90 degrees"
+                          className="ll-btn h-7 px-2 text-xs"
+                        >
+                          <RotateCw className="w-3.5 h-3.5" />
+                          Rotate
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="font-mono text-mute">{doc.mime}</span>
+                    )}
+                    <a
+                      href={fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ll-btn h-7 px-2.5 text-xs inline-flex items-center gap-1"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Open / Download
+                    </a>
+                  </div>
+                  <div className="flex-1 overflow-auto flex items-center justify-center p-3">
+                    {doc.mime === 'application/pdf' ? (
+                      <iframe src={fileUrl} title={doc.filename} className="w-full h-full rounded-lg bg-white shadow" />
+                    ) : doc.mime.startsWith('image/') ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={fileUrl}
+                        alt={doc.filename}
+                        style={{
+                          transform: `scale(${zoomPct / 100}) rotate(${rotationDeg}deg)`,
+                          transformOrigin: 'center center',
+                        }}
+                        className="max-h-full max-w-full object-contain rounded shadow transition-transform duration-150"
+                      />
+                    ) : (
+                      <div className="bg-white rounded-lg p-6 text-center space-y-3">
+                        <div className="text-sm text-ink2">Inline preview not supported for {doc.mime}.</div>
+                        <a href={fileUrl} target="_blank" rel="noreferrer" className="ll-btn ll-btn-primary text-xs">
+                          Download original file
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="bg-[#E9E1D0] p-4 md:p-6 max-h-[75vh] overflow-y-auto space-y-4">
@@ -578,7 +808,7 @@ export default function DocumentReviewPage() {
                           <span>{pg.ocr_used ? `OCR (${Math.round((pg.ocr_confidence || 0) * 100)}%)` : 'Digital text'}</span>
                         </div>
                         <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#2A2F2C]">
-                          {renderPinnedText(pg.text, pinSnippets)}
+                          {renderPinnedText(pg.text, pinSnippets, activeField, handleSelectPin)}
                         </pre>
                       </div>
                     ))
@@ -661,6 +891,7 @@ export default function DocumentReviewPage() {
                               id={`field-${f.key}`}
                               type="text"
                               value={formState[f.key] ?? ''}
+                              onFocus={() => handleFocusField(f.key)}
                               onChange={(e) => {
                                 const v = e.target.value;
                                 setFormState((prev) => ({ ...prev, [f.key]: v }));
@@ -669,7 +900,7 @@ export default function DocumentReviewPage() {
                               placeholder="null"
                               className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white ${
                                 f.mono ? 'font-mono' : ''
-                              } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : 'border-line'}`}
+                              } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : activeField === f.key ? 'border-ink ring-2 ring-ink/15' : 'border-line'}`}
                             />
                             {!isManualEdit && pct !== null && (
                               <div className="h-1 rounded-full bg-line overflow-hidden">
@@ -814,26 +1045,69 @@ export default function DocumentReviewPage() {
                 )}
               </div>
 
-              {/* Audit Trail Tab */}
-              <div className={`ll-card p-5 space-y-3 ${rightTab !== 'history' ? 'hidden' : 'block'}`}>
-                <div className="ll-lbl">Audit log ({extraction?.corrections.length ?? 0})</div>
-                {!extraction?.corrections.length ? (
-                  <div className="text-xs text-mute">No manual edits recorded yet.</div>
-                ) : (
-                  <div className="divide-y divide-line text-xs">
-                    {extraction.corrections.map((c) => (
-                      <div key={c.id} className="py-2.5 flex flex-wrap justify-between gap-2">
-                        <div>
-                          <span className="font-mono font-semibold">{c.field}</span>:{' '}
-                          <span className="line-through text-mute">{c.old_value ?? 'null'}</span> →{' '}
-                          <span className="font-mono font-semibold text-ok">{c.new_value ?? 'null'}</span>
-                          {c.reason ? <div className="text-mute mt-0.5">{c.reason}</div> : null}
-                        </div>
-                        <span className="font-mono text-mute">{c.user_email || 'reviewer'}</span>
-                      </div>
-                    ))}
+              {/* Audit Trail & Extraction Versions Tab */}
+              <div className={`ll-card p-5 space-y-5 ${rightTab !== 'history' ? 'hidden' : 'block'}`}>
+                <div className="space-y-2.5">
+                  <div className="ll-lbl flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5" />
+                    Extraction versions ({versions.length})
                   </div>
-                )}
+                  {versions.length === 0 ? (
+                    <div className="text-xs text-mute">Single version only.</div>
+                  ) : (
+                    <div className="divide-y divide-line text-xs">
+                      {versions.map((v) => (
+                        <div key={v.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-semibold">v{v.version}</span>
+                            {v.is_current && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-ok-bg text-ok text-[10px] font-semibold">
+                                current
+                              </span>
+                            )}
+                            <span className="ml-2 text-ink2">
+                              {v.invoice_no || '—'} · {v.total ? `${v.currency || ''} ${v.total}` : '—'}
+                            </span>
+                            <div className="text-[11px] text-mute font-mono">
+                              {v.llm_provider || 'manual'} · {new Date(v.created_at).toLocaleString()}
+                            </div>
+                          </div>
+                          {!v.is_current && (
+                            <button
+                              type="button"
+                              disabled={restoringVersion !== null}
+                              onClick={() => handleRestoreVersion(v.version)}
+                              className="ll-btn h-8 px-2.5 text-xs"
+                            >
+                              {restoringVersion === v.version ? 'Restoring…' : `Restore v${v.version}`}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 border-t border-line pt-4">
+                  <div className="ll-lbl">Audit log ({extraction?.corrections.length ?? 0})</div>
+                  {!extraction?.corrections.length ? (
+                    <div className="text-xs text-mute">No manual edits recorded yet.</div>
+                  ) : (
+                    <div className="divide-y divide-line text-xs">
+                      {extraction.corrections.map((c) => (
+                        <div key={c.id} className="py-2.5 flex flex-wrap justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-semibold">{c.field}</span>:{' '}
+                            <span className="line-through text-mute">{c.old_value ?? 'null'}</span> →{' '}
+                            <span className="font-mono font-semibold text-ok">{c.new_value ?? 'null'}</span>
+                            {c.reason ? <div className="text-mute mt-0.5">{c.reason}</div> : null}
+                          </div>
+                          <span className="font-mono text-mute">{c.user_email || 'reviewer'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
           </div>
