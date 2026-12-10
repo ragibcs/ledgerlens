@@ -19,7 +19,7 @@ interface SummaryResponse {
     p95ProcessingMs: number;
   };
   pipeline: { ingest: number; read: number; extract: number; validate: number; indexed: number };
-  queue: { healthy: boolean; workers: number };
+  queue: { healthy: boolean; status?: string; workers: number; stalled?: number };
   needsReviewDocuments: Array<DocumentItem & { top_issue_code?: string | null }>;
   recentDocuments: DocumentItem[];
   recentActivity: Array<{
@@ -71,8 +71,9 @@ export default function DashboardPage() {
   return (
     <AppShell
       reviewCount={reviewCount}
-      queueHealthy={data?.queue.healthy ?? true}
-      workerCount={data?.queue.workers ?? 4}
+      queueHealthy={data ? data.queue.healthy : null}
+      workerCount={data ? data.queue.workers : null}
+      stalledCount={data ? data.queue.stalled ?? null : null}
     >
       <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1220px] mx-auto space-y-5">
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
