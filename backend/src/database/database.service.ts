@@ -61,11 +61,18 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async ensureSchema(): Promise<void> {
-    const schemaPath = path.resolve(process.cwd(), '../docs/schema.sql');
-    if (fs.existsSync(schemaPath)) {
-      const sql = fs.readFileSync(schemaPath, 'utf8');
-      await this.pool.query(sql);
+    const candidates = [
+      path.resolve(process.cwd(), 'migrations/001_initial.sql'),
+      path.resolve(process.cwd(), '../docs/schema.sql'),
+    ];
+    for (const schemaPath of candidates) {
+      if (fs.existsSync(schemaPath)) {
+        const sql = fs.readFileSync(schemaPath, 'utf8');
+        await this.pool.query(sql);
+        return;
+      }
     }
+    this.logger.warn('No SQL schema migration file found in migrations/ or ../docs/', 'DatabaseService');
   }
 
   private async seedDefaultAdmin(): Promise<void> {

@@ -34,6 +34,12 @@ export class JobsController {
     return this.jobsService.reprocessDocument(id, dto);
   }
 
+  @Post('jobs/reprocess-failed')
+  @Roles('admin', 'reviewer')
+  reprocessAllFailed() {
+    return this.jobsService.reprocessAllFailed();
+  }
+
   @Get('jobs')
   listJobs(@Query('limit') limit?: string) {
     return this.jobsService.listJobs(limit ? parseInt(limit, 10) : 50);
