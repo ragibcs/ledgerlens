@@ -57,7 +57,9 @@ async def test_llm_invalid_json_falls_back_cleanly() -> None:
         openai_api_key="sk-test-fake",
         llm_fallback_order="openai,heuristic",
     )
-    with patch.object(PROVIDERS["openai"], "extract", new=AsyncMock(side_effect=ValueError("Invalid JSON"))):
+    with patch.object(
+        PROVIDERS["openai"], "extract", new=AsyncMock(side_effect=ValueError("Invalid JSON"))
+    ):
         contract, provider_used, _ = await extract_with_router(
             "ACME CORP\nINVOICE\nInvoice No: INV-4242\nTotal: 550.00 USD",
             settings=cfg,

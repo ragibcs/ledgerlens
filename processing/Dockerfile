@@ -19,8 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+COPY requirements.lock .
+RUN pip install --upgrade pip && pip install --require-hashes -r requirements.lock
 
 COPY app ./app
 RUN chown -R appuser:appgroup /app

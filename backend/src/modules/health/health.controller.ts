@@ -69,7 +69,7 @@ export class HealthController {
       await this.db.query('SELECT 1');
       postgresUp = true;
     } catch {
-      postgresUp = false;
+      // postgresUp stays false
     }
 
     const queueStats = await this.jobs.getQueueStats();
@@ -83,7 +83,7 @@ export class HealthController {
       const resp = await fetch(`${qdrantUrl}/healthz`, { signal: AbortSignal.timeout(3000) });
       qdrantUp = resp.ok;
     } catch {
-      qdrantUp = false;
+      // qdrantUp stays false
     }
 
     const dependencies = {

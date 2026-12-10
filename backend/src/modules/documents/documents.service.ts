@@ -244,7 +244,7 @@ export class DocumentsService {
        ) e ON TRUE
        ${whereSql}
        ORDER BY d.uploaded_at DESC
-       LIMIT $${idx++} OFFSET $${idx++}`,
+       LIMIT $${idx} OFFSET $${idx + 1}`,
       values,
     );
 

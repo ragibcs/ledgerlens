@@ -34,7 +34,9 @@ def _sha256_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _cached_ocr(img: Image.Image, lang: str, key_bytes: bytes | None = None) -> tuple[OcrResult, str]:
+def _cached_ocr(
+    img: Image.Image, lang: str, key_bytes: bytes | None = None
+) -> tuple[OcrResult, str]:
     img_hash = _sha256_bytes(key_bytes if key_bytes is not None else img.tobytes())
     cached = _OCR_IMAGE_CACHE.get(img_hash)
     if cached is not None:
@@ -109,8 +111,10 @@ def parse_pdf(
             else:
                 # Render only this page into memory for OCR (never whole PDF), with pre-OCR image hash cache
                 pix = page.get_pixmap(dpi=settings.ocr_dpi)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                ocr_res, img_hash = _cached_ocr(img, lang=settings.ocr_language, key_bytes=bytes(pix.samples))
+                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                ocr_res, img_hash = _cached_ocr(
+                    img, lang=settings.ocr_language, key_bytes=bytes(pix.samples)
+                )
                 combined_text = ocr_res.text if len(ocr_res.text) > len(raw_text) else raw_text
                 scanned_pages += 1
                 pages.append(
@@ -217,7 +221,13 @@ def parse_spreadsheet(data: bytes, mime: str) -> tuple[str, list[ParsedPage], li
                 sample = data[:8192].decode("latin-1")
                 encoding = "latin-1"
             delimiter = _detect_csv_delimiter(sample)
-            df = pd.read_csv(BytesIO(data), dtype=str, sep=delimiter, encoding=encoding, nrows=MAX_SPREADSHEET_ROWS)
+            df = pd.read_csv(
+                BytesIO(data),
+                dtype=str,
+                sep=delimiter,
+                encoding=encoding,
+                nrows=MAX_SPREADSHEET_ROWS,
+            )
             text, rows = _dataframe_to_text(df, "CSV")
             pages.append(
                 ParsedPage(

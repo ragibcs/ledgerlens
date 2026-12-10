@@ -43,7 +43,9 @@ def test_parse_endpoint_rejects_bad_magic_bytes() -> None:
 
 
 def test_embed_endpoint_returns_normalized_vectors() -> None:
-    resp = client.post("/embed", json={"texts": ["Atlas Freight invoice 4490 USD", "Northwind Traders"]})
+    resp = client.post(
+        "/embed", json={"texts": ["Atlas Freight invoice 4490 USD", "Northwind Traders"]}
+    )
     assert resp.status_code == 200
     body = resp.json()
     assert body["dimension"] == 384

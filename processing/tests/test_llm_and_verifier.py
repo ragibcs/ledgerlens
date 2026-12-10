@@ -38,7 +38,9 @@ def test_decimal_normalization_no_float_drift() -> None:
 def test_verifier_nulls_hallucinated_values() -> None:
     contract = ExtractionContract(
         invoice_number=ExtractedField(value="INV-2291", confidence=0.95, source="No. INV-2291"),
-        supplier_name=ExtractedField(value="HALLUCINATED CORP", confidence=0.99, source="HALLUCINATED CORP"),
+        supplier_name=ExtractedField(
+            value="HALLUCINATED CORP", confidence=0.99, source="HALLUCINATED CORP"
+        ),
         total=ExtractedField(value="99999.99", confidence=0.95, source="99999.99"),
         subtotal=ExtractedField(value="4,490.00", confidence=0.95, source="4,490.00"),
     )
@@ -56,7 +58,9 @@ def test_classifier_distinguishes_invoice_vs_non_invoice() -> None:
     assert cls == "invoice"
     assert conf >= 0.8
 
-    cls2, _ = classify_text("Employee Handbook\nTable of Contents\n1. Office Hours and Privacy Policy")
+    cls2, _ = classify_text(
+        "Employee Handbook\nTable of Contents\n1. Office Hours and Privacy Policy"
+    )
     assert cls2 == "non_invoice"
 
 

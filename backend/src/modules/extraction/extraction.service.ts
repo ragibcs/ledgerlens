@@ -192,9 +192,9 @@ export class ExtractionService {
       }
 
       if (anyChanged || dto.line_items) {
-        sets.push(`field_confidence = $${pIdx++}::jsonb`);
+        sets.push(`field_confidence = $${pIdx}::jsonb`);
         params.push(JSON.stringify(updatedConf));
-        sets.push(`raw_json = $${pIdx++}::jsonb`);
+        sets.push(`raw_json = $${pIdx + 1}::jsonb`);
         params.push(JSON.stringify(updatedRaw));
         await client.query(`UPDATE extractions SET ${sets.join(', ')} WHERE id = $1`, params);
       }

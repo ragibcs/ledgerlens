@@ -124,7 +124,9 @@ def _token_in_text(value: str, haystack: str, min_len: int = 2) -> bool:
     return v in h
 
 
-def _is_grounded(value: str, source_snippet: str | None, full_text: str, is_money: bool = False) -> bool:
+def _is_grounded(
+    value: str, source_snippet: str | None, full_text: str, is_money: bool = False
+) -> bool:
     """
     LL-G01 Strict Grounding:
     1. If a source_snippet is provided, it MUST exist in full_text AND contain the value.
@@ -196,7 +198,8 @@ def verify_and_normalize_extraction(
             # Check raw source or normalized date is in document
             snip_ok = bool(field.source and _collapse(field.source) in _collapse(source_text))
             val_ok = _token_in_text(val, source_text, min_len=6) or (
-                normalized_date is not None and _token_in_text(normalized_date, source_text, min_len=6)
+                normalized_date is not None
+                and _token_in_text(normalized_date, source_text, min_len=6)
             )
             if not (snip_ok or val_ok):
                 unverified.append(name)
@@ -277,10 +280,14 @@ def verify_and_normalize_extraction(
     verified_items: list[LineItemContract] = []
     for idx, item in enumerate(contract.line_items):
         item.quantity = normalize_decimal_str(item.quantity) if item.quantity is not None else None
-        item.unit_price = normalize_decimal_str(item.unit_price) if item.unit_price is not None else None
+        item.unit_price = (
+            normalize_decimal_str(item.unit_price) if item.unit_price is not None else None
+        )
         item.amount = normalize_decimal_str(item.amount) if item.amount is not None else None
 
-        desc_grounded = bool(item.description and _token_in_text(item.description, source_text, min_len=3))
+        desc_grounded = bool(
+            item.description and _token_in_text(item.description, source_text, min_len=3)
+        )
         amt_grounded = bool(item.amount and _money_in_text(item.amount, source_text))
         if not (desc_grounded or amt_grounded):
             unverified.append(f"line_items[{idx}]")
