@@ -54,11 +54,14 @@ export default function SearchPage() {
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [degraded, setDegraded] = useState<string[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const runSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setLoading(true);
     setSearched(true);
+    setSearchError(null);
     try {
       const params = new URLSearchParams({ mode });
       if (q.trim()) params.set('q', q.trim());
@@ -67,9 +70,15 @@ export default function SearchPage() {
       if (dateTo) params.set('date_to', dateTo);
       if (needsReview) params.set('needs_review', needsReview);
 
-      const res = await apiFetch<{ results: SearchHit[]; durationMs?: number }>(`/search?${params.toString()}`);
+      const res = await apiFetch<{ results: SearchHit[]; durationMs?: number; degraded?: string[] }>(
+        `/search?${params.toString()}`,
+      );
       setResults(res.results);
       setDurationMs(res.durationMs ?? null);
+      setDegraded(res.degraded || []);
+    } catch (err) {
+      setSearchError((err as Error).message);
+      setResults([]);
     } finally {
       setLoading(false);
     }
@@ -82,6 +91,15 @@ export default function SearchPage() {
           <div className="ll-lbl">Find anything you have read</div>
           <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Search</h1>
         </header>
+
+        {searchError && (
+          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{searchError}</div>
+        )}
+        {degraded.includes('semantic') && (
+          <div className="ll-card p-3 bg-wn-bg border-[#EBC878] text-[#4A2A03] text-xs font-medium">
+            Semantic vector search is temporarily degraded — showing PostgreSQL keyword matches.
+          </div>
+        )}
 
         <form onSubmit={runSearch} className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">

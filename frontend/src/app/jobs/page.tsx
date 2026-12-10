@@ -36,6 +36,7 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState<JobEvent[]>([]);
   const [stats, setStats] = useState<Record<string, number | boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -45,23 +46,39 @@ export default function JobsPage() {
       ]);
       setJobs(jRes.jobs);
       setStats(sRes);
+      setActionError(null);
+    } catch (err) {
+      setActionError((err as Error).message);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const handleReprocess = async (docId: string) => {
-    await apiFetch(`/documents/${docId}/reprocess`, { method: 'POST', body: JSON.stringify({}) });
-    load();
+    setActionError(null);
+    try {
+      await apiFetch(`/documents/${docId}/reprocess`, { method: 'POST', body: JSON.stringify({}) });
+      void load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
   };
 
   const handleReprocessAllFailed = async () => {
-    await apiFetch('/jobs/reprocess-failed', { method: 'POST' });
-    load();
+    setActionError(null);
+    try {
+      await apiFetch('/jobs/reprocess-failed', { method: 'POST' });
+      void load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
   };
 
   const failedJobs = jobs.filter((j) => j.status === 'failed' || j.document_status === 'failed');
@@ -87,6 +104,10 @@ export default function JobsPage() {
             </button>
           </div>
         </header>
+
+        {actionError && (
+          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{actionError}</div>
+        )}
 
         <section className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[

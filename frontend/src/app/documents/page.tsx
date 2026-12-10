@@ -28,6 +28,8 @@ export default function DocumentsPage() {
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -55,8 +57,30 @@ export default function DocumentsPage() {
   const handleReprocess = async (e: React.MouseEvent, id: string) => {
     e.preventDefault();
     e.stopPropagation();
-    await apiFetch(`/documents/${id}/reprocess`, { method: 'POST', body: JSON.stringify({}) });
-    load();
+    setActionError(null);
+    try {
+      await apiFetch(`/documents/${id}/reprocess`, { method: 'POST', body: JSON.stringify({}) });
+      load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
+  };
+
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setActionError(null);
+    try {
+      await apiFetch(`/documents/${id}`, { method: 'DELETE' });
+      setConfirmDeleteId(null);
+      load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
   };
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -74,6 +98,7 @@ export default function DocumentsPage() {
           <div className="flex flex-wrap gap-2">
             <input
               type="search"
+              aria-label="Search filename or invoice number"
               value={q}
               onChange={(e) => {
                 setPage(1);
@@ -84,6 +109,7 @@ export default function DocumentsPage() {
             />
             <input
               type="text"
+              aria-label="Filter documents by supplier"
               value={supplier}
               onChange={(e) => {
                 setPage(1);
@@ -97,6 +123,10 @@ export default function DocumentsPage() {
             </Link>
           </div>
         </header>
+
+        {actionError && (
+          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{actionError}</div>
+        )}
 
         {/* Status Filter Pills with Live Counts (docs-d.dc.html) */}
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -188,7 +218,7 @@ export default function DocumentsPage() {
                       </div>
                     </div>
 
-                    <div className="hidden lg:flex items-center justify-end">
+                    <div className="hidden lg:flex items-center justify-end gap-2">
                       {doc.status === 'failed' ? (
                         <button
                           type="button"
@@ -200,6 +230,18 @@ export default function DocumentsPage() {
                       ) : (
                         <ConfidenceMeter value={doc.confidence} />
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDelete(e, doc.id)}
+                        aria-label={`Delete ${doc.filename}`}
+                        className={`min-h-[32px] px-2 py-1 rounded-btn text-xs font-medium transition-colors ${
+                          confirmDeleteId === doc.id
+                            ? 'bg-er text-white'
+                            : 'text-mute hover:text-er hover:bg-er-bg'
+                        }`}
+                      >
+                        {confirmDeleteId === doc.id ? 'Confirm?' : 'Delete'}
+                      </button>
                     </div>
                   </Link>
                 );
