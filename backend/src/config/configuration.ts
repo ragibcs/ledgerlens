@@ -21,6 +21,7 @@ export interface AppConfig {
   largePdfPageThreshold: number;
   seedAdminEmail: string;
   seedAdminPassword: string;
+  metricsToken?: string;
 }
 
 const INSECURE_DEFAULTS = new Set([
@@ -82,5 +83,6 @@ export default (): AppConfig => {
     largePdfPageThreshold: parseInt(process.env.LARGE_PDF_PAGE_THRESHOLD || '20', 10),
     seedAdminEmail: process.env.SEED_ADMIN_EMAIL || 'admin@ledgerlight.local',
     seedAdminPassword: process.env.SEED_ADMIN_PASSWORD || 'ChangeMe123!',
+    metricsToken: process.env.METRICS_TOKEN || undefined,
   };
 };

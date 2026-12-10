@@ -1,7 +1,35 @@
-import { Controller, Get } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Headers,
+  Res,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
+import * as crypto from 'crypto';
+import { Response } from 'express';
+import * as promClient from 'prom-client';
 import { DatabaseService } from '../../database/database.service';
+import { JobsService } from '../jobs/jobs.service';
+
+const registry = new promClient.Registry();
+promClient.collectDefaultMetrics({ register: registry });
+
+const docsGauge = new promClient.Gauge({
+  name: 'ledgerlight_documents_total',
+  help: 'Total documents grouped by status',
+  labelNames: ['status'],
+  registers: [registry],
+});
+
+function timingSafeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 @ApiTags('Health')
 @Controller()
@@ -11,66 +39,99 @@ export class HealthController {
   constructor(
     private readonly db: DatabaseService,
     private readonly config: ConfigService,
+    private readonly jobs: JobsService,
   ) {}
 
+  @Get('health/live')
+  live() {
+    return {
+      status: 'ok',
+      uptimeSeconds: Math.floor((Date.now() - this.startedAt) / 1000),
+    };
+  }
+
   @Get('health')
-  async health() {
-    let dbOk = false;
+  health() {
+    return this.live();
+  }
+
+  @Get('health/ready')
+  async ready() {
+    let postgresUp = false;
     try {
       await this.db.query('SELECT 1');
-      dbOk = true;
+      postgresUp = true;
     } catch {
-      dbOk = false;
+      postgresUp = false;
     }
 
-    let processingProviders: unknown[] = [];
-    let processingOk = false;
+    const queueStats = await this.jobs.getQueueStats();
+    const redisUp = queueStats.status !== 'unavailable';
+
+    let processingUp = false;
     try {
       const pyUrl = this.config.get<string>('processingServiceUrl') || 'http://localhost:8000';
-      const resp = await fetch(`${pyUrl}/health`);
-      if (resp.ok) {
-        const body = (await resp.json()) as { providers?: unknown[] };
-        processingOk = true;
-        processingProviders = body.providers || [];
-      }
+      const resp = await fetch(`${pyUrl}/health`, { signal: AbortSignal.timeout(3000) });
+      processingUp = resp.ok;
     } catch {
-      processingOk = false;
+      processingUp = false;
+    }
+
+    let qdrantUp = false;
+    try {
+      const qdrantUrl = this.config.get<string>('qdrantUrl') || 'http://localhost:6333';
+      const resp = await fetch(`${qdrantUrl}/healthz`, { signal: AbortSignal.timeout(3000) });
+      qdrantUp = resp.ok;
+    } catch {
+      qdrantUp = false;
+    }
+
+    const dependencies = {
+      postgres: postgresUp ? 'up' : 'down',
+      redis: redisUp ? 'up' : 'down',
+      processing: processingUp ? 'up' : 'down',
+      qdrant: qdrantUp ? 'up' : 'down',
+    };
+
+    const allReady = postgresUp && redisUp && processingUp && qdrantUp;
+    if (!allReady) {
+      throw new ServiceUnavailableException({
+        code: 'DEPENDENCIES_UNHEALTHY',
+        message: 'One or more required dependencies are unavailable.',
+        details: { dependencies },
+      });
     }
 
     return {
-      status: dbOk ? 'ok' : 'degraded',
+      status: 'ready',
       uptimeSeconds: Math.floor((Date.now() - this.startedAt) / 1000),
-      dependencies: {
-        postgres: dbOk ? 'up' : 'down',
-        processing: processingOk ? 'up' : 'down',
-      },
-      llmProviders: processingProviders,
+      dependencies,
     };
   }
 
   @Get('metrics')
-  async metrics() {
-    const uptime = Math.floor((Date.now() - this.startedAt) / 1000);
-    let docCounts = { total: 0, failed: 0, needs_review: 0, completed: 0 };
-    try {
-      const res = await this.db.query<{ status: string; count: string }>(
-        'SELECT status, COUNT(*)::text AS count FROM documents GROUP BY status',
-      );
-      for (const r of res.rows) {
-        const n = Number(r.count);
-        docCounts.total += n;
-        if (r.status === 'failed') docCounts.failed = n;
-        if (r.status === 'needs_review') docCounts.needs_review = n;
-        if (r.status === 'completed' || r.status === 'approved') docCounts.completed += n;
-      }
-    } catch {
-      // ignore if db offline
+  async metrics(@Headers('x-metrics-token') providedToken: string | undefined, @Res() res: Response) {
+    const expectedToken = this.config.get<string>('metricsToken');
+    if (!expectedToken || !providedToken || !timingSafeEquals(providedToken, expectedToken)) {
+      throw new UnauthorizedException({
+        code: 'METRICS_UNAUTHORIZED',
+        message: 'Valid X-Metrics-Token header is required.',
+      });
     }
 
-    return {
-      uptime_seconds: uptime,
-      memory_rss_bytes: process.memoryUsage().rss,
-      documents: docCounts,
-    };
+    try {
+      const counts = await this.db.query<{ status: string; count: string }>(
+        'SELECT status, COUNT(*)::text AS count FROM documents GROUP BY status',
+      );
+      docsGauge.reset();
+      for (const r of counts.rows) {
+        docsGauge.set({ status: r.status }, Number(r.count));
+      }
+    } catch {
+      // keep serving process metrics if DB is temporarily unreachable
+    }
+
+    res.setHeader('Content-Type', registry.contentType);
+    res.send(await registry.metrics());
   }
 }
