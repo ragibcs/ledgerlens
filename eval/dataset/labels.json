@@ -1,0 +1,795 @@
+[
+  {
+    "filename": "clean_00_INV-2100.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2100",
+      "invoice_date": "2026-02-27",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "2013.0000",
+      "tax": "100.6500",
+      "total": "2113.6500",
+      "currency": "EUR",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_01_INV-2101.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2101",
+      "invoice_date": "2026-02-17",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "10727.2500",
+      "tax": "536.3600",
+      "total": "11263.6100",
+      "currency": "CAD",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_02_INV-2102.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2102",
+      "invoice_date": "2026-06-22",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "8733.0000",
+      "tax": "436.6500",
+      "total": "9169.6500",
+      "currency": "BDT",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_03_INV-2103.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2103",
+      "invoice_date": "2026-07-13",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "8148.7500",
+      "tax": "407.4400",
+      "total": "8556.1900",
+      "currency": "GBP",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_04_INV-2104.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2104",
+      "invoice_date": "2026-07-06",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "5588.7500",
+      "tax": "279.4400",
+      "total": "5868.1900",
+      "currency": "GBP",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_05_INV-2105.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2105",
+      "invoice_date": "2026-03-25",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "17627.5000",
+      "tax": "881.3800",
+      "total": "18508.8800",
+      "currency": "GBP",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_06_INV-2106.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2106",
+      "invoice_date": "2026-04-19",
+      "supplier_name": "HORIZON PACKAGING GMBH",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "11901.7500",
+      "tax": "595.0900",
+      "total": "12496.8400",
+      "currency": "BDT",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_07_INV-2107.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2107",
+      "invoice_date": "2026-02-16",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "13717.2500",
+      "tax": "685.8600",
+      "total": "14403.1100",
+      "currency": "EUR",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_08_INV-2108.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2108",
+      "invoice_date": "2026-06-24",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "2476.5000",
+      "tax": "123.8200",
+      "total": "2600.3200",
+      "currency": "BDT",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_09_INV-2109.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2109",
+      "invoice_date": "2026-11-17",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "5361.0000",
+      "tax": "268.0500",
+      "total": "5629.0500",
+      "currency": "CAD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_10_INV-2110.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2110",
+      "invoice_date": "2026-09-08",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "7861.2500",
+      "tax": "393.0600",
+      "total": "8254.3100",
+      "currency": "GBP",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_11_INV-2111.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2111",
+      "invoice_date": "2026-10-09",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "9661.5000",
+      "tax": "483.0800",
+      "total": "10144.5800",
+      "currency": "CAD",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_12_INV-2112.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2112",
+      "invoice_date": "2026-01-11",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "4982.5000",
+      "tax": "249.1200",
+      "total": "5231.6200",
+      "currency": "EUR",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_13_INV-2113.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2113",
+      "invoice_date": "2026-10-20",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "10850.2500",
+      "tax": "542.5100",
+      "total": "11392.7600",
+      "currency": "EUR",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_14_INV-2114.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2114",
+      "invoice_date": "2026-02-20",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "2586.5000",
+      "tax": "129.3200",
+      "total": "2715.8200",
+      "currency": "GBP",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_15_INV-2115.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2115",
+      "invoice_date": "2026-08-25",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Northwind Traders",
+      "subtotal": "4984.0000",
+      "tax": "249.2000",
+      "total": "5233.2000",
+      "currency": "BDT",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_16_INV-2116.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2116",
+      "invoice_date": "2026-07-19",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "15877.7500",
+      "tax": "793.8900",
+      "total": "16671.6400",
+      "currency": "GBP",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_17_INV-2117.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2117",
+      "invoice_date": "2026-06-10",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "4829.0000",
+      "tax": "241.4500",
+      "total": "5070.4500",
+      "currency": "CAD",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_18_INV-2118.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2118",
+      "invoice_date": "2026-07-26",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "12087.2500",
+      "tax": "604.3600",
+      "total": "12691.6100",
+      "currency": "EUR",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_19_INV-2119.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2119",
+      "invoice_date": "2026-06-03",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "8581.5000",
+      "tax": "429.0800",
+      "total": "9010.5800",
+      "currency": "USD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_20_INV-2120.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2120",
+      "invoice_date": "2026-03-09",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Northwind Traders",
+      "subtotal": "3850.5000",
+      "tax": "192.5200",
+      "total": "4043.0200",
+      "currency": "EUR",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_21_INV-2121.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2121",
+      "invoice_date": "2026-05-16",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Northwind Traders",
+      "subtotal": "4842.2500",
+      "tax": "242.1100",
+      "total": "5084.3600",
+      "currency": "CAD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_22_INV-2122.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2122",
+      "invoice_date": "2026-09-16",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "6647.7500",
+      "tax": "332.3900",
+      "total": "6980.1400",
+      "currency": "USD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_23_INV-2123.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2123",
+      "invoice_date": "2026-05-15",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "8660.0000",
+      "tax": "433.0000",
+      "total": "9093.0000",
+      "currency": "CAD",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_24_INV-2124.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2124",
+      "invoice_date": "2026-07-06",
+      "supplier_name": "ATLAS FREIGHT LTD",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "7249.5000",
+      "tax": "362.4800",
+      "total": "7611.9800",
+      "currency": "EUR",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_25_INV-2125.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2125",
+      "invoice_date": "2026-05-08",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "5041.7500",
+      "tax": "252.0900",
+      "total": "5293.8400",
+      "currency": "USD",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_26_INV-2126.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2126",
+      "invoice_date": "2026-07-24",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "9137.5000",
+      "tax": "456.8800",
+      "total": "9594.3800",
+      "currency": "USD",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_27_INV-2127.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2127",
+      "invoice_date": "2026-02-25",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Apex Textiles Ltd",
+      "subtotal": "8189.2500",
+      "tax": "409.4600",
+      "total": "8598.7100",
+      "currency": "GBP",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_28_INV-2128.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2128",
+      "invoice_date": "2026-11-16",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Northwind Traders",
+      "subtotal": "12826.2500",
+      "tax": "641.3100",
+      "total": "13467.5600",
+      "currency": "GBP",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_29_INV-2129.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2129",
+      "invoice_date": "2026-07-27",
+      "supplier_name": "PACIFIC STEEL TRADING",
+      "customer_name": "Northwind Traders",
+      "subtotal": "16782.5000",
+      "tax": "839.1200",
+      "total": "17621.6200",
+      "currency": "GBP",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_30_INV-2130.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2130",
+      "invoice_date": "2026-02-13",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "5838.0000",
+      "tax": "291.9000",
+      "total": "6129.9000",
+      "currency": "CAD",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_31_INV-2131.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2131",
+      "invoice_date": "2026-08-22",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Summit Healthcare",
+      "subtotal": "12575.0000",
+      "tax": "628.7500",
+      "total": "13203.7500",
+      "currency": "EUR",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "clean_32_INV-2132.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2132",
+      "invoice_date": "2026-10-13",
+      "supplier_name": "NORTHSTAR LOGISTICS INC",
+      "customer_name": "Northwind Traders",
+      "subtotal": "14355.0000",
+      "tax": "717.7500",
+      "total": "15072.7500",
+      "currency": "BDT",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "clean_33_INV-2133.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2133",
+      "invoice_date": "2026-10-08",
+      "supplier_name": "DELTA CLOUD SYSTEMS",
+      "customer_name": "Contoso Manufacturing",
+      "subtotal": "10108.0000",
+      "tax": "505.4000",
+      "total": "10613.4000",
+      "currency": "BDT",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "clean_34_INV-2134.pdf",
+    "category": "clean_pdf",
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "INV-2134",
+      "invoice_date": "2026-05-01",
+      "supplier_name": "BENGAL MARINE SERVICES",
+      "customer_name": "Meridian Retail Group",
+      "subtotal": "9900.0000",
+      "tax": "495.0000",
+      "total": "10395.0000",
+      "currency": "GBP",
+      "line_count": 4
+    }
+  },
+  {
+    "filename": "error_injected_00.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "TOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_01.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "TOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_02.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "TOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_03.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "TOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_04.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "LINE_TOTAL_MISMATCH",
+      "SUBTOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_05.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "LINE_TOTAL_MISMATCH",
+      "SUBTOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_06.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "LINE_TOTAL_MISMATCH",
+      "SUBTOTAL_MISMATCH"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_07.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "MISSING_FIELD"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_08.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "MISSING_FIELD"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "error_injected_09.pdf",
+    "category": "error_injected",
+    "expected_class": "invoice",
+    "expected_error_codes": [
+      "MISSING_FIELD"
+    ],
+    "truth": null
+  },
+  {
+    "filename": "sheet_00.csv",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_01.csv",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_02.csv",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_03.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "sheet_04.xlsx",
+    "category": "spreadsheet",
+    "expected_class": "spreadsheet",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "non_invoice_00.pdf",
+    "category": "non_invoice",
+    "expected_class": "non_invoice",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "non_invoice_01.pdf",
+    "category": "non_invoice",
+    "expected_class": "non_invoice",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "non_invoice_02.pdf",
+    "category": "non_invoice",
+    "expected_class": "non_invoice",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "non_invoice_03.pdf",
+    "category": "non_invoice",
+    "expected_class": "non_invoice",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "non_invoice_04.pdf",
+    "category": "non_invoice",
+    "expected_class": "non_invoice",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "fail_01_corrupted.pdf",
+    "category": "failure_case",
+    "expected_class": "error",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "fail_02_encrypted.pdf",
+    "category": "failure_case",
+    "expected_class": "error",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "fail_03_wrong_ext.pdf",
+    "category": "failure_case",
+    "expected_class": "error",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "fail_04_empty.pdf",
+    "category": "failure_case",
+    "expected_class": "error",
+    "expected_error_codes": [],
+    "truth": null
+  },
+  {
+    "filename": "fail_05_corrupt.xlsx",
+    "category": "failure_case",
+    "expected_class": "error",
+    "expected_error_codes": [],
+    "truth": null
+  }
+]
