@@ -28,6 +28,7 @@ export interface ProcessDocumentJobData {
   model?: string;
   forceExtract?: boolean;
   requestId?: string;
+  fanOutDone?: boolean;
 }
 
 const QUEUE_NAME = 'ledgerlight-documents';
@@ -410,13 +411,60 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  private async parseBatchResilient(opts: {
+    storedPath: string;
+    filename: string;
+    documentId: string;
+    jobId: string;
+    startPage?: number;
+    endPage?: number;
+    requestId?: string;
+  }) {
+    try {
+      return await this.processing.parse({
+        filePath: opts.storedPath,
+        filename: opts.filename,
+        documentId: opts.documentId,
+        jobId: opts.jobId,
+        startPage: opts.startPage,
+        endPage: opts.endPage,
+        requestId: opts.requestId,
+      });
+    } catch (err) {
+      if (err instanceof ProcessingClientError && err.status === 400 && err.body.includes('INVALID_FILE_PATH')) {
+        const fileBuf = fs.readFileSync(opts.storedPath);
+        return this.processing.parse({
+          fileBuf,
+          filename: opts.filename,
+          documentId: opts.documentId,
+          jobId: opts.jobId,
+          startPage: opts.startPage,
+          endPage: opts.endPage,
+          requestId: opts.requestId,
+        });
+      }
+      throw err;
+    }
+  }
+
   private async processPageBatch(
     job: Job<{ documentId: string; storedPath: string; filename: string; startPage: number; endPage: number; requestId?: string }>,
   ) {
     const { documentId, storedPath, filename, startPage, endPage, requestId } = job.data;
-    const fileBuf = fs.readFileSync(storedPath);
-    return this.processing.parse({
-      fileBuf,
+
+    // Idempotent page-level resume: skip already-persisted page ranges
+    const existingRes = await this.db.query<{ page_no: number }>(
+      `SELECT page_no FROM document_pages WHERE document_id = $1 AND page_no BETWEEN $2 AND $3`,
+      [documentId, startPage, endPage],
+    );
+    const existingSet = new Set(existingRes.rows.map((r) => r.page_no));
+    const expectedCount = endPage - startPage + 1;
+    if (existingSet.size >= expectedCount) {
+      return { skipped: true, startPage, endPage };
+    }
+
+    const batchData = await this.parseBatchResilient({
+      storedPath,
       filename,
       documentId,
       jobId: String(job.id),
@@ -424,6 +472,37 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       endPage,
       requestId,
     });
+
+    for (const p of batchData.pages) {
+      await this.db.query(
+        `INSERT INTO document_pages (document_id, page_no, page_hash, text, ocr_used, ocr_confidence, sheet_name, metadata)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+         ON CONFLICT (document_id, page_no) DO UPDATE
+         SET page_hash = EXCLUDED.page_hash, text = EXCLUDED.text, ocr_used = EXCLUDED.ocr_used, ocr_confidence = EXCLUDED.ocr_confidence`,
+        [documentId, p.page_no, p.page_hash, p.text, p.ocr_used, p.ocr_confidence, p.sheet_name, JSON.stringify(p.metadata || {})],
+      );
+    }
+
+    return { skipped: false, startPage, endPage, count: batchData.pages.length };
+  }
+
+  private async loadPersistedPagesResult(documentId: string, expectedPageCount?: number) {
+    const existingRes = await this.db.query<ParsedPagePayload>(
+      `SELECT page_no, page_hash, text, ocr_used, ocr_confidence::float, sheet_name, metadata
+       FROM document_pages WHERE document_id = $1 ORDER BY page_no ASC`,
+      [documentId],
+    );
+    const allPages = existingRes.rows;
+    const anyOcr = allPages.some((p) => p.ocr_used);
+    const anyDigital = allPages.some((p) => !p.ocr_used);
+    const sourceType = anyOcr && anyDigital ? 'pdf_mixed' : anyOcr ? 'pdf_scanned' : 'pdf_digital';
+    return {
+      source_type: sourceType,
+      page_count: expectedPageCount || allPages.length,
+      ocr_used: anyOcr,
+      pages: allPages,
+      spreadsheet_rows: [] as Array<Record<string, unknown>>,
+    };
   }
 
   private async parseWithLargePdfFanOut(
@@ -433,17 +512,23 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     filename: string,
     mime: string,
     requestId?: string,
+    jobData?: ProcessDocumentJobData,
   ): Promise<{
+    deferredToFlow?: boolean;
     source_type: string;
     page_count: number;
     ocr_used: boolean;
     pages: ParsedPagePayload[];
     spreadsheet_rows: Array<Record<string, unknown>>;
   }> {
+    if (jobData?.fanOutDone) {
+      return this.loadPersistedPagesResult(documentId);
+    }
+
     const threshold = this.config.get<number>('largePdfPageThreshold') || 20;
     const fileBuf = fs.readFileSync(storedPath);
 
-    // Fast header inspection for PDFs to decide whether to fan out in bounded parallel 10-page batches (LL-R01)
+    // Fast header inspection for PDFs to decide whether to fan out in bounded parallel 10-page batches (LL-N04)
     if (mime === 'application/pdf') {
       let info: { page_count: number } | null = null;
       try {
@@ -464,14 +549,52 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         for (const row of existingRes.rows) pageMap.set(row.page_no, row);
 
         const remainingBatches = this.planPageBatches(info.page_count, 10, new Set(pageMap.keys()));
-        const maxParallel = Math.max(1, Math.min(4, this.config.get<number>('queueConcurrency') || 4));
 
+        // Real BullMQ FlowProducer parent/child fan-out when Redis flowProducer is active
+        if (this.flowProducer && remainingBatches.length > 0 && jobData) {
+          await this.flowProducer.add({
+            name: 'process-document',
+            queueName: QUEUE_NAME,
+            data: { ...jobData, fanOutDone: true },
+            children: remainingBatches.map(({ startPage, endPage }) => ({
+              name: 'parse-page-batch',
+              queueName: PAGE_QUEUE_NAME,
+              data: {
+                documentId,
+                storedPath,
+                filename,
+                startPage,
+                endPage,
+                requestId,
+              },
+            })),
+          });
+          this.emit(
+            documentId,
+            jobId,
+            'parse',
+            'processing',
+            20,
+            `Enqueued ${remainingBatches.length} parallel page-batch child job(s) for ${info.page_count} pages`,
+          );
+          return {
+            deferredToFlow: true,
+            source_type: 'pdf_digital',
+            page_count: info.page_count,
+            ocr_used: false,
+            pages: [],
+            spreadsheet_rows: [],
+          };
+        }
+
+        // Single-process fallback (when FlowProducer is unavailable) — still uses shared filePath
+        const maxParallel = Math.max(1, Math.min(4, this.config.get<number>('queueConcurrency') || 4));
         for (let i = 0; i < remainingBatches.length; i += maxParallel) {
           const wave = remainingBatches.slice(i, i + maxParallel);
           const results = await Promise.all(
             wave.map(({ startPage, endPage }) =>
-              this.processing.parse({
-                fileBuf,
+              this.parseBatchResilient({
+                storedPath,
                 filename,
                 documentId,
                 jobId,
@@ -645,7 +768,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         doc.filename,
         doc.mime,
         requestId,
+        job.data,
       );
+      if (parsed.deferredToFlow) {
+        return;
+      }
 
       await this.db.withTransaction(async (client) => {
         await client.query('DELETE FROM document_pages WHERE document_id = $1', [documentId]);

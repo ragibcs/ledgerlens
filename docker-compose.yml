@@ -54,6 +54,7 @@ services:
         required: false
     environment:
       PROCESSING_PORT: 8000
+      UPLOAD_DIR: /app/storage/uploads
       LLM_PROVIDER: ${LLM_PROVIDER:-auto}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_FALLBACK_ORDER: ${LLM_FALLBACK_ORDER:-anthropic,openai,gemini,groq,openai_compatible,heuristic}

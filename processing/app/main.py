@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import logging
 import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -90,19 +91,51 @@ def inspect_endpoint(file: UploadFile = File(...)) -> dict[str, Any]:
         ) from exc
 
 
+def _resolve_safe_upload_path(raw_path: str, upload_dir: str) -> Path:
+    base = Path(upload_dir).resolve()
+    candidate = Path(raw_path)
+    resolved = candidate.resolve() if candidate.is_absolute() else (base / candidate).resolve()
+    try:
+        resolved.relative_to(base)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "INVALID_FILE_PATH", "message": "file_path is outside UPLOAD_DIR.", "details": {}},
+        ) from exc
+    if not resolved.is_file():
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "INVALID_FILE_PATH", "message": "file_path does not exist.", "details": {}},
+        )
+    return resolved
+
+
 @app.post("/parse", response_model=ParseResponse, dependencies=[Depends(require_internal_token)])
 def parse_endpoint(
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(default=None),
+    file_path: str | None = Form(default=None),
+    filename: str | None = Form(default=None),
     document_id: str | None = Form(default=None),
     job_id: str | None = Form(default=None),
     start_page: int | None = Form(default=None),
     end_page: int | None = Form(default=None),
 ) -> ParseResponse:
-    data = file.file.read()
+    if file_path:
+        safe_path = _resolve_safe_upload_path(file_path, settings.upload_dir)
+        data = safe_path.read_bytes()
+        resolved_name = filename or safe_path.name
+    elif file is not None:
+        data = file.file.read()
+        resolved_name = filename or file.filename or "upload"
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "MISSING_FILE", "message": "Either file or file_path must be provided.", "details": {}},
+        )
     try:
         res = parse_document_bytes(
             data=data,
-            filename=file.filename or "upload",
+            filename=resolved_name,
             document_id=document_id,
             start_page=start_page,
             end_page=end_page,
