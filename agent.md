@@ -44,7 +44,7 @@ AI-Powered Document Intelligence System: ingests PDF, JPG, PNG, TIFF, XLSX, XLS,
 9. **Do not report fake metrics.** Evaluation numbers must come from actually running `eval/run_eval.py`.
 
 ## Conventions
-- TypeScript strict mode; ESLint + Prettier. Python: ruff + black, type hints.
+- TypeScript strict mode; ESLint + Prettier. Python: ruff + ruff format + mypy, type hints.
 - Conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), small focused commits.
 - One module per concern; no business logic in controllers.
 - API errors use a consistent shape: `{ "error": { "code", "message", "details" } }`.
