@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #F5F0E6;
+  --card: #FFFCF6;
+  --line: #E3DAC8;
+  --ink: #17201C;
+  --ink2: #4A544E;
+  --mute: #5E655D;
+  --side: #16201B;
+  --hl: #F6C945;
+  --ok: #1F6B52;
+  --okb: #DCEBDD;
+  --wn: #8F4F05;
+  --wnb: #FBE7BD;
+  --er: #A8321F;
+  --erb: #F7D9D0;
+  --in: #2B559A;
+  --inb: #DCE6F5;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ll-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.ll-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.ll-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.ll-btn:hover {
+  background: #EFE9DC;
+}
+
+.ll-btn-primary {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.ll-btn-primary:hover {
+  background: #26332C;
+}
+
+.ll-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ll-pin-error {
+  background: var(--er);
+}
+
+.ll-hl {
+  background: rgba(246, 201, 69, 0.62);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.ll-hl-error {
+  background: repeating-linear-gradient(
+    45deg,
+    #F7D9D0,
+    #F7D9D0 6px,
+    #FBEAE4 6px,
+    #FBEAE4 12px
+  );
+  padding: 2px 5px;
+  border-radius: 4px;
+}
