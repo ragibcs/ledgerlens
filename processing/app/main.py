@@ -57,15 +57,18 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
 
 
 @app.get("/health")
-async def health() -> dict[str, Any]:
-    return {
-        "status": "ok",
-        "service": "ledgerlight-processing",
-        "providers": list_provider_statuses(settings),
-    }
+async def health(x_internal_token: str | None = Header(default=None)) -> dict[str, Any]:
+    expected = settings.internal_api_token.strip()
+    if expected and x_internal_token and hmac.compare_digest(x_internal_token, expected):
+        return {
+            "status": "ok",
+            "service": "ledgerlight-processing",
+            "providers": list_provider_statuses(settings),
+        }
+    return {"status": "ok"}
 
 
-@app.get("/providers")
+@app.get("/providers", dependencies=[Depends(require_internal_token)])
 async def providers() -> dict[str, Any]:
     return {
         "active_provider": settings.llm_provider,
