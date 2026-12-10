@@ -64,10 +64,22 @@ export function detectMimeByMagicBytes(buf: Buffer, filename = ''): string {
     throw new InvalidFileTypeError(`ZIP file '${sanitizeFilename(filename)}' is not a valid XLSX workbook.`);
   }
 
-  // CSV: printable text without NUL bytes and with delimiter in first line
+  // CSV: printable text without NUL bytes, not HTML/SVG/XML/script markup, with delimiter in first line
   const sample = buf.subarray(0, Math.min(buf.length, 4096));
   if (!sample.includes(0x00)) {
     const text = sample.toString('utf8');
+    const headLower = text.trimStart().toLowerCase();
+    if (
+      headLower.startsWith('<!doctype') ||
+      headLower.startsWith('<html') ||
+      headLower.startsWith('<svg') ||
+      headLower.startsWith('<script') ||
+      headLower.startsWith('<?xml')
+    ) {
+      throw new InvalidFileTypeError(
+        `Markup/script content rejected for '${sanitizeFilename(filename)}'.`,
+      );
+    }
     const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0) || '';
     if (firstLine && (firstLine.includes(',') || firstLine.includes(';') || firstLine.includes('\t'))) {
       return 'text/csv';

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString } from 'class-validator';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guards';
@@ -30,7 +30,7 @@ export class JobsController {
 
   @Post('documents/:id/reprocess')
   @Roles('admin', 'reviewer')
-  reprocess(@Param('id') id: string, @Body() dto: ReprocessDto) {
+  reprocess(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReprocessDto) {
     return this.jobsService.reprocessDocument(id, dto);
   }
 

@@ -15,6 +15,8 @@ from app.schemas import ParsedPage, ParseResponse
 from app.services.magic import detect_mime_from_bytes
 from app.services.ocr import OcrResult, run_ocr
 
+Image.MAX_IMAGE_PIXELS = 40_000_000  # Block decompression bombs (LL-S05)
+
 # Bounded in-memory pre-OCR page-image hash cache (avoids re-OCRing identical scanned pages)
 _OCR_IMAGE_CACHE: dict[str, OcrResult] = {}
 _OCR_CACHE_MAX = 2048

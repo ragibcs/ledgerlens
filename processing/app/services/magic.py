@@ -75,6 +75,10 @@ def detect_mime_from_bytes(data: bytes, filename: str = "") -> str:
             except UnicodeDecodeError as exc:
                 raise UnsupportedFileTypeError("Unrecognized binary file format.") from exc
         lines = [ln for ln in sample.splitlines() if ln.strip()]
+        stripped_head = sample.lstrip().lower()
+        # Reject HTML/SVG/XML/JS markup disguised as CSV (LL-S05)
+        if stripped_head.startswith(("<!doctype", "<html", "<svg", "<script", "<?xml")):
+            raise UnsupportedFileTypeError("Markup/script content is not a valid CSV file.")
         if lines and ("," in lines[0] or ";" in lines[0] or "\t" in lines[0]):
             return "text/csv"
 
