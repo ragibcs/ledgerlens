@@ -3,36 +3,85 @@
 @tailwind utilities;
 
 :root {
+  /* Layer 1: Primitive & Brand Tokens */
   --paper: #F5F0E6;
   --card: #FFFCF6;
+  --chip: #EDE5D3;
   --line: #E3DAC8;
+  --line-strong: #CDBF9F;
   --ink: #17201C;
   --ink2: #4A544E;
-  --mute: #5E655D;
+  --mute: #5A6259;
   --side: #16201B;
+  --side-active: #26332C;
   --hl: #F6C945;
+
+  /* Layer 2: Semantic Status Tokens (WCAG AA >= 4.5:1) */
   --ok: #1F6B52;
   --okb: #DCEBDD;
-  --wn: #8F4F05;
+  --wn: #7A4304;
   --wnb: #FBE7BD;
   --er: #A8321F;
   --erb: #F7D9D0;
   --in: #2B559A;
   --inb: #DCE6F5;
+
+  /* Layer 3: Elevation, Radius & Motion Tokens */
+  --radius-card: 18px;
+  --radius-btn: 12px;
+  --shadow-card: 0 1px 2px rgba(23, 32, 28, 0.04), 0 4px 12px rgba(23, 32, 28, 0.03);
+  --shadow-card-hover: 0 4px 16px rgba(23, 32, 28, 0.08);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
 }
 
-html, body {
+html {
+  scroll-behavior: smooth;
+  /* WCAG 2.2 AA Focus Not Obscured: clear sticky mobile header & bottom nav */
+  scroll-padding-top: 76px;
+  scroll-padding-bottom: 88px;
+}
+
+html,
+body {
   margin: 0;
   padding: 0;
   background-color: var(--paper);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+.ll-num {
+  font-variant-numeric: tabular-nums;
 }
 
 .ll-card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.ll-card-interactive {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-base) ease,
+    background-color var(--duration-fast) ease;
+  cursor: pointer;
+}
+
+.ll-card-interactive:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .ll-lbl {
@@ -43,6 +92,21 @@ html, body {
   color: var(--mute);
 }
 
+.ll-input {
+  width: 100%;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--ink);
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+}
+
+.ll-input:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(23, 32, 28, 0.1);
+}
+
 .ll-btn {
   display: inline-flex;
   align-items: center;
@@ -50,26 +114,40 @@ html, body {
   gap: 8px;
   height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--radius-btn);
   border: 1px solid var(--ink);
   background: var(--card);
   color: var(--ink);
   font-size: 14px;
   font-weight: 500;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease,
+    opacity var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 
-.ll-btn:hover {
+.ll-btn:hover:not(:disabled) {
   background: #EFE9DC;
+}
+
+.ll-btn:active:not(:disabled) {
+  opacity: 0.92;
+}
+
+.ll-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .ll-btn-primary {
   background: var(--ink);
   color: var(--card);
+  border-color: var(--ink);
 }
 
-.ll-btn-primary:hover {
-  background: #26332C;
+.ll-btn-primary:hover:not(:disabled) {
+  background: var(--side-active);
+  border-color: var(--side-active);
 }
 
 .ll-pin {
@@ -83,6 +161,7 @@ html, body {
   color: #FFFFFF;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
@@ -108,14 +187,43 @@ html, body {
   border-radius: 4px;
 }
 
-/* LL-U03: Accessible focus rings and reduced motion */
+.ll-skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  transform: translateY(-200%);
+  transition: transform var(--duration-fast) ease;
+}
+
+.ll-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* WCAG 2.2 AA: High-contrast focus rings and reduced motion */
 :focus-visible {
   outline: 2px solid #17201C;
   outline-offset: 2px;
 }
 
+.bg-ledger :focus-visible {
+  outline-color: #F6C945;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

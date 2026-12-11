@@ -93,10 +93,12 @@ export default function SearchPage() {
         </header>
 
         {searchError && (
-          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{searchError}</div>
+          <div role="alert" className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">
+            {searchError}
+          </div>
         )}
         {degraded.includes('semantic') && (
-          <div className="ll-card p-3 bg-wn-bg border-[#EBC878] text-[#4A2A03] text-xs font-medium">
+          <div role="status" aria-live="polite" className="ll-card p-3 bg-wn-bg border-[#EBC878] text-[#4A2A03] text-xs font-medium">
             Semantic vector search is temporarily degraded — showing PostgreSQL keyword matches.
           </div>
         )}

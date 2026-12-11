@@ -125,7 +125,9 @@ export default function DocumentsPage() {
         </header>
 
         {actionError && (
-          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{actionError}</div>
+          <div role="alert" className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">
+            {actionError}
+          </div>
         )}
 
         {/* Status Filter Pills with Live Counts (docs-d.dc.html) */}
@@ -198,7 +200,7 @@ export default function DocumentsPage() {
                       {doc.invoice_date || (doc.status === 'failed' ? 'n/a' : 'date missing')}
                     </div>
 
-                    <div className="hidden lg:block font-mono text-xs text-right font-medium">
+                    <div className="hidden lg:block font-mono ll-num text-xs text-right font-medium">
                       {doc.total ? formatMoney(doc.total, doc.currency) : '—'}
                     </div>
 

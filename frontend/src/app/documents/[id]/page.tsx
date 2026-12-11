@@ -605,15 +605,17 @@ export default function DocumentReviewPage() {
         )}
 
         {liveStage && (
-          <div className="mx-4 md:mx-6 mt-3 px-4 py-2.5 rounded-btn bg-info-bg text-info text-xs font-mono">
+          <div role="status" aria-live="polite" className="mx-4 md:mx-6 mt-3 px-4 py-2.5 rounded-btn bg-info-bg text-info text-xs font-mono">
             Live pipeline · {liveStage}
           </div>
         )}
 
         {banner && (
           <div
-            className={`mx-4 md:mx-6 mt-3 px-4 py-3 rounded-btn text-sm font-medium ${
-              banner.type === 'ok' ? 'bg-ok-bg text-ok' : 'bg-er-bg text-er'
+            role={banner.type === 'er' ? 'alert' : 'status'}
+            aria-live={banner.type === 'er' ? 'assertive' : 'polite'}
+            className={`mx-4 md:mx-6 mt-3 px-4 py-3 rounded-btn text-sm font-medium border ${
+              banner.type === 'ok' ? 'bg-ok-bg text-ok border-ok/20' : 'bg-er-bg text-er border-er/25'
             }`}
           >
             {banner.text}
@@ -863,13 +865,16 @@ export default function DocumentReviewPage() {
                         const isManualEdit = fieldData?.confidence === null || Boolean(fieldData?.editedBy);
                         const pct = isManualEdit ? null : Math.round((fieldData?.confidence ?? 0) * 100);
                         const barColor = pct === null ? 'bg-info' : pct >= 85 ? 'bg-ok' : pct >= 60 ? 'bg-wn' : 'bg-er';
-                        const hasErr = errorFields.has(f.key);
+                        const fieldIssue = extraction.validationIssues.find(
+                          (iss) => !iss.resolved && iss.severity === 'error' && iss.field === f.key,
+                        );
+                        const hasErr = Boolean(fieldIssue) || errorFields.has(f.key);
                         const isDirty = dirtyFields.has(f.key);
                         return (
                           <div
                             key={f.key}
-                            className={`rounded-[14px] p-3.5 bg-card border space-y-2 ${
-                              isDirty ? 'border-2 border-ink' : hasErr ? 'border-er' : 'border-line'
+                            className={`rounded-[14px] p-3.5 bg-card border space-y-2 transition-colors ${
+                              isDirty ? 'border-2 border-ink' : hasErr ? 'border-er bg-er-bg/15' : 'border-line'
                             }`}
                           >
                             <div className="flex items-center justify-between text-xs">
@@ -877,20 +882,22 @@ export default function DocumentReviewPage() {
                                 {f.label} {isDirty ? '· editing' : ''}
                               </label>
                               {isManualEdit ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-bg text-info">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-bg text-info whitespace-nowrap">
                                   Edited by you
                                 </span>
                               ) : (
-                                <span className={`font-mono text-xs ${hasErr ? 'text-er' : 'text-ink2'}`}>{pct}%</span>
+                                <span className={`font-mono ll-num text-xs ${hasErr ? 'text-er font-semibold' : 'text-ink2'}`}>{pct}%</span>
                               )}
                             </div>
                             {isDirty && fieldData?.value && (
-                              <div className="font-mono text-xs line-through text-mute">{fieldData.value}</div>
+                              <div className="font-mono ll-num text-xs line-through text-mute">{fieldData.value}</div>
                             )}
                             <input
                               id={`field-${f.key}`}
                               type="text"
                               value={formState[f.key] ?? ''}
+                              aria-invalid={hasErr || undefined}
+                              aria-describedby={fieldIssue ? `err-${f.key}` : undefined}
                               onFocus={() => handleFocusField(f.key)}
                               onChange={(e) => {
                                 const v = e.target.value;
@@ -898,10 +905,15 @@ export default function DocumentReviewPage() {
                                 setDirtyFields((prev) => new Set(prev).add(f.key));
                               }}
                               placeholder="null"
-                              className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white ${
-                                f.mono ? 'font-mono' : ''
-                              } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : activeField === f.key ? 'border-ink ring-2 ring-ink/15' : 'border-line'}`}
+                              className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white transition-colors ${
+                                f.mono ? 'font-mono ll-num' : ''
+                              } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : activeField === f.key ? 'border-ink ring-2 ring-ink/15' : hasErr ? 'border-er' : 'border-line'}`}
                             />
+                            {fieldIssue && (
+                              <p id={`err-${f.key}`} className="text-[11px] font-medium text-er leading-snug">
+                                {fieldIssue.message}
+                              </p>
+                            )}
                             {!isManualEdit && pct !== null && (
                               <div className="h-1 rounded-full bg-line overflow-hidden">
                                 <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
