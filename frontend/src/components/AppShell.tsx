@@ -64,24 +64,31 @@ export function AppShell({
   };
 
   const initials = getInitials(user?.fullName);
+  const visibleNavItems = NAV_ITEMS.filter((item) => !(user?.role === 'viewer' && item.href === '/upload'));
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-paper text-ink">
-      {/* Mobile 390px Top Bar */}
-      <header className="md:hidden h-[60px] px-4 flex items-center justify-between bg-paper border-b border-line/60 sticky top-0 z-30">
-        <Link href="/" className="flex items-center gap-2">
-          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+      {/* WCAG 2.2 AA Skip Navigation Link */}
+      <a href="#main-content" className="ll-skip-link">
+        Skip to main content
+      </a>
+
+      {/* Mobile Top Bar */}
+      <header className="md:hidden h-[60px] px-4 flex items-center justify-between bg-paper/95 backdrop-blur-sm border-b border-line sticky top-0 z-30">
+        <Link href="/" className="flex items-center gap-2.5 min-h-[44px]">
+          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
             <rect width="32" height="32" rx="9" fill="#F6C945" />
             <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
             <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
           </svg>
-          <span className="font-display font-semibold text-xl">Ledgerlight</span>
+          <span className="font-display font-semibold text-xl tracking-tight">Ledgerlight</span>
         </Link>
         <button
           type="button"
           onClick={handleLogout}
           title="Sign out"
-          className="w-9 h-9 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs"
+          aria-label="Sign out"
+          className="w-10 h-10 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs cursor-pointer transition-opacity hover:opacity-90"
         >
           {initials}
         </button>
@@ -89,16 +96,20 @@ export function AppShell({
 
       {/* Desktop Sidebar: 72px icon rail on Review, 232px full sidebar elsewhere */}
       <aside
-        className={`hidden md:flex md:flex-none bg-ledger text-card flex-col sticky top-0 h-screen ${
+        aria-label="Sidebar"
+        className={`hidden md:flex md:flex-none bg-ledger text-card flex-col sticky top-0 h-screen border-r border-ledgerActive/80 ${
           collapsed ? 'md:w-[72px] p-3 items-center' : 'md:w-[232px] p-4'
         }`}
       >
         <Link
           href="/"
-          className={`flex items-center gap-2.5 ${collapsed ? 'justify-center pb-6 pt-1' : 'px-1.5 pb-7 pt-1'}`}
+          className={`flex items-center gap-2.5 rounded-btn transition-opacity hover:opacity-90 ${
+            collapsed ? 'justify-center pb-6 pt-1' : 'px-1.5 pb-7 pt-1'
+          }`}
           title="Ledgerlight"
+          aria-label="Ledgerlight Home"
         >
-          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
             <rect width="32" height="32" rx="9" fill="#F6C945" />
             <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
             <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
@@ -111,25 +122,38 @@ export function AppShell({
         </Link>
 
         <nav aria-label="Main navigation" className={`flex flex-col gap-1 ${collapsed ? 'items-center' : 'w-full'}`}>
-          {NAV_ITEMS.filter((item) => !(user?.role === 'viewer' && item.href === '/upload')).map(({ href, label, icon: Icon }) => {
+          {visibleNavItems.map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
               <Link
                 key={href}
                 href={href}
                 title={label}
-                aria-label={label}
+                aria-label={collapsed ? label : undefined}
                 aria-current={active ? 'page' : undefined}
-                className={`flex items-center transition-colors ${
+                className={`relative flex items-center transition-colors duration-150 ${
                   collapsed
                     ? 'w-12 h-12 rounded-[14px] justify-center'
                     : 'gap-3 h-11 px-3.5 rounded-btn text-sm font-medium'
-                } ${active ? 'bg-ledgerActive text-card' : 'text-[#CFC8B5] hover:bg-ledgerActive/60 hover:text-card'}`}
+                } ${
+                  active
+                    ? 'bg-ledgerActive text-card shadow-sm'
+                    : 'text-[#CFC8B5] hover:bg-ledgerActive/60 hover:text-card'
+                }`}
               >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                {!collapsed && <span>{label}</span>}
+                {active && !collapsed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-highlighter"
+                  />
+                )}
+                <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                {!collapsed && <span className="truncate">{label}</span>}
                 {!collapsed && href === '/documents' && typeof reviewCount === 'number' && reviewCount > 0 && (
-                  <span className="ml-auto font-mono text-xs font-medium bg-highlighter text-ledger rounded-full px-2 py-0.5">
+                  <span
+                    aria-label={`${reviewCount} needing review`}
+                    className="ml-auto font-mono ll-num text-xs font-semibold bg-highlighter text-ledger rounded-full px-2 py-0.5 whitespace-nowrap shrink-0"
+                  >
                     {reviewCount}
                   </span>
                 )}
@@ -140,20 +164,23 @@ export function AppShell({
 
         <div className="mt-auto flex flex-col gap-3.5 w-full">
           {!collapsed && (
-            <div className="bg-[#1E2B25] rounded-[14px] p-3.5 text-[#CFC8B5] text-[13px] leading-snug">
+            <div className="bg-[#1E2B25] border border-white/5 rounded-[14px] p-3.5 text-[#CFC8B5] text-[13px] leading-snug">
               <div className="flex items-center gap-2 text-card font-medium">
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full shrink-0 ${
                     queueHealthy === true ? 'bg-[#6FCB9F]' : queueHealthy === false ? 'bg-er' : 'bg-[#CFC8B5]'
                   }`}
                 />
-                {queueHealthy === true
-                  ? 'Queue healthy'
-                  : queueHealthy === false
-                  ? 'Queue degraded'
-                  : 'Queue status unknown'}
+                <span>
+                  {queueHealthy === true
+                    ? 'Queue healthy'
+                    : queueHealthy === false
+                    ? 'Queue degraded'
+                    : 'Queue status unknown'}
+                </span>
               </div>
-              <div className="mt-1.5">
+              <div className="mt-1.5 font-mono ll-num text-xs text-[#CFC8B5]/90">
                 {typeof workerCount === 'number'
                   ? `${workerCount} worker${workerCount === 1 ? '' : 's'} online${
                       typeof stalledCount === 'number' ? ` · ${stalledCount} stalled` : ''
@@ -163,48 +190,63 @@ export function AppShell({
             </div>
           )}
 
-          <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between px-1'}`}>
+          <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}>
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs shrink-0">
+              <div
+                aria-hidden="true"
+                className="w-9 h-9 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs shrink-0"
+              >
                 {initials}
               </div>
               {!collapsed && (
                 <div className="truncate text-xs">
                   <div className="text-card font-medium truncate">{user?.fullName || 'User'}</div>
-                  <div className="text-[#CFC8B5] truncate">{user?.role || '—'}</div>
+                  <div className="text-[#CFC8B5] capitalize truncate">{user?.role || '—'}</div>
                 </div>
               )}
             </div>
             {!collapsed && (
               <button
+                type="button"
                 onClick={handleLogout}
                 title="Sign out"
-                className="p-2 rounded-lg hover:bg-ledgerActive text-[#CFC8B5] hover:text-card"
+                aria-label="Sign out"
+                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-ledgerActive text-[#CFC8B5] hover:text-card transition-colors cursor-pointer shrink-0"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4" strokeWidth={1.9} aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-20 md:pb-8">{children}</main>
+      {/* Main Content with Mobile Safe-Area Bottom Clearance */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 focus:outline-none"
+      >
+        {children}
+      </main>
 
-      {/* Mobile 390px Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-ledger text-card border-t border-ledgerActive flex justify-around px-2 py-1.5 z-40">
-        {NAV_ITEMS.map(({ href, mobileLabel, icon: Icon }) => {
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 bg-ledger/95 backdrop-blur-sm text-card border-t border-ledgerActive flex justify-around px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-40"
+      >
+        {visibleNavItems.map(({ href, mobileLabel, icon: Icon }) => {
           const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className={`flex flex-col items-center justify-center min-w-[56px] min-h-[44px] rounded-lg px-2 text-[11px] font-medium ${
-                active ? 'text-highlighter' : 'text-[#CFC8B5]'
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center min-w-[56px] min-h-[44px] rounded-lg px-2 text-[11px] font-medium transition-colors ${
+                active ? 'text-highlighter bg-ledgerActive/70' : 'text-[#CFC8B5]'
               }`}
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span>{mobileLabel}</span>
+              <Icon className="w-5 h-5 mb-0.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span className="whitespace-nowrap">{mobileLabel}</span>
             </Link>
           );
         })}

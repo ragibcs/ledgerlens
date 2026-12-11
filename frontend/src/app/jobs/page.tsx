@@ -106,7 +106,9 @@ export default function JobsPage() {
         </header>
 
         {actionError && (
-          <div className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">{actionError}</div>
+          <div role="alert" className="ll-card p-3 bg-er-bg border-er/30 text-er text-xs font-medium">
+            {actionError}
+          </div>
         )}
 
         <section className="grid grid-cols-2 sm:grid-cols-4 gap-4">

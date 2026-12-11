@@ -119,12 +119,14 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="rounded-btn bg-er-bg text-er px-4 py-3 text-sm font-medium">{error}</div>
+            <div role="alert" className="rounded-btn bg-er-bg border border-er/25 text-er px-4 py-3 text-sm font-medium">
+              {error}
+            </div>
           )}
 
           {mustChange ? (
             <form onSubmit={handleChangePassword} className="space-y-4">
-              <div className="rounded-btn bg-wn-bg text-wn px-4 py-3 text-xs font-medium">
+              <div role="status" className="rounded-btn bg-wn-bg border border-wn/25 text-wn px-4 py-3 text-xs font-medium">
                 You must set a new password (at least 12 characters) before continuing.
               </div>
               <div>
@@ -132,12 +134,14 @@ export default function LoginPage() {
                 <input
                   id="npw"
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={12}
+                  aria-invalid={Boolean(error)}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="At least 12 characters"
-                  className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+                  className="ll-input h-12 px-3.5 text-sm"
                 />
               </div>
               <button type="submit" disabled={loading} className="ll-btn ll-btn-primary w-full h-12 text-[15px]">
@@ -152,11 +156,12 @@ export default function LoginPage() {
                 <input
                   id="fullname"
                   type="text"
+                  autoComplete="name"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="A. Karim"
-                  className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+                  className="ll-input h-12 px-3.5 text-sm"
                 />
               </div>
             )}
@@ -166,10 +171,12 @@ export default function LoginPage() {
               <input
                 id="em"
                 type="email"
+                autoComplete="email"
                 required
+                aria-invalid={Boolean(error)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm font-mono focus:outline-none focus:border-ink"
+                className="ll-input h-12 px-3.5 text-sm font-mono"
               />
             </div>
 
@@ -178,11 +185,13 @@ export default function LoginPage() {
               <input
                 id="pw"
                 type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
                 minLength={6}
+                aria-invalid={Boolean(error)}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full h-12 px-3.5 rounded-btn border border-[#CDBF9F] bg-card text-sm focus:outline-none focus:border-ink"
+                className="ll-input h-12 px-3.5 text-sm"
               />
             </div>
 

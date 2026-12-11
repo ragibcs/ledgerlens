@@ -5,18 +5,18 @@ import React from 'react';
 
 export function SkeletonRows({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="p-6 space-y-4 animate-pulse" aria-label="Loading">
+    <div className="p-6 space-y-4 animate-pulse" role="status" aria-busy="true" aria-label="Loading content">
       <div className="grid grid-cols-3 gap-3">
-        <div className="h-14 rounded-lg bg-[#EDE5D3]" />
-        <div className="h-14 rounded-lg bg-[#EDE5D3]" />
-        <div className="h-14 rounded-lg bg-[#EDE5D3]" />
+        <div className="h-14 rounded-btn bg-chip/80" />
+        <div className="h-14 rounded-btn bg-chip/80" />
+        <div className="h-14 rounded-btn bg-chip/80" />
       </div>
       <div className="space-y-3 pt-2">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#EDE5D3] shrink-0" />
-            <div className="h-3.5 rounded bg-[#EDE5D3] flex-1" />
-            <div className="h-3.5 rounded bg-[#EDE5D3] w-24" />
+            <div className="w-9 h-9 rounded-lg bg-chip/80 shrink-0" />
+            <div className="h-3.5 rounded bg-chip/80 flex-1" />
+            <div className="h-3.5 rounded bg-chip/80 w-24" />
           </div>
         ))}
       </div>
@@ -32,7 +32,7 @@ export function EmptyDocumentsState({
   description?: string;
 }) {
   return (
-    <div className="p-10 flex flex-col items-center justify-center text-center gap-3.5">
+    <div className="p-10 md:p-12 flex flex-col items-center justify-center text-center gap-4">
       <svg width="114" height="90" viewBox="0 0 140 110" aria-hidden="true">
         <rect
           x="30"
@@ -52,8 +52,8 @@ export function EmptyDocumentsState({
         <rect x="44" y="56" width="46" height="4" rx="2" fill="#E3DAC8" />
         <rect x="64" y="72" width="32" height="10" rx="3" fill="#F6C945" />
       </svg>
-      <div className="font-display font-semibold text-2xl">{title}</div>
-      <p className="text-sm text-ink2 max-w-[340px] leading-relaxed">{description}</p>
+      <h3 className="font-display font-semibold text-2xl tracking-tight text-ink">{title}</h3>
+      <p className="text-sm text-ink2 max-w-[360px] leading-relaxed">{description}</p>
       <Link href="/upload" className="ll-btn ll-btn-primary">
         Upload invoices
       </Link>

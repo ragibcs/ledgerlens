@@ -85,34 +85,36 @@ export default function DashboardPage() {
             </h1>
           </div>
           <Link href="/upload" className="ll-btn ll-btn-primary">
-            <Upload className="w-4 h-4" />
+            <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
             Upload invoices
           </Link>
         </header>
 
         {error && (
-          <div className="ll-card p-4 bg-er-bg border-er/30 text-er text-sm">{error}</div>
+          <div role="alert" className="ll-card p-4 bg-er-bg border-er/30 text-er text-sm font-medium">
+            {error}
+          </div>
         )}
 
         {/* 4 KPI Cards (Main.dc.html) */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="ll-card p-5">
             <div className="ll-lbl">Processed</div>
             <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display font-semibold text-4xl leading-none">
+              <span className="font-display ll-num font-semibold text-4xl leading-none">
                 {loading ? '…' : data?.counts.processed ?? 0}
               </span>
-              <span className="text-xs font-medium text-ok">total {data?.counts.total ?? 0}</span>
+              <span className="text-xs font-medium text-ok ll-num">total {data?.counts.total ?? 0}</span>
             </div>
           </div>
 
           <Link
             href="/documents?status=needs_review"
-            className="ll-card p-5 bg-wn-bg border-[#EBC878] hover:border-wn transition-colors"
+            className="ll-card-interactive p-5 bg-wn-bg border-[#EBC878] hover:border-wn"
           >
             <div className="ll-lbl text-[#6F3F05]">Needs review</div>
             <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display font-semibold text-4xl leading-none text-[#4A2A03]">
+              <span className="font-display ll-num font-semibold text-4xl leading-none text-[#4A2A03]">
                 {loading ? '…' : reviewCount}
               </span>
               <span className="text-xs font-medium text-[#6F3F05]">click to inspect</span>
@@ -122,7 +124,7 @@ export default function DashboardPage() {
           <div className="ll-card p-5">
             <div className="ll-lbl">Failed</div>
             <div className="flex items-baseline justify-between gap-2 mt-2">
-              <span className="font-display font-semibold text-4xl leading-none text-er">
+              <span className="font-display ll-num font-semibold text-4xl leading-none text-er">
                 {loading ? '…' : data?.counts.failed ?? 0}
               </span>
               {(data?.counts.failed ?? 0) > 0 && (
@@ -130,7 +132,7 @@ export default function DashboardPage() {
                   type="button"
                   disabled={reprocessingAll}
                   onClick={handleReprocessFailed}
-                  className="text-xs font-semibold text-er hover:underline"
+                  className="text-xs font-semibold text-er hover:underline cursor-pointer"
                 >
                   {reprocessingAll ? 'Queuing…' : 'Reprocess all'}
                 </button>
@@ -141,7 +143,7 @@ export default function DashboardPage() {
           <div className="ll-card p-5">
             <div className="ll-lbl">Avg time per doc</div>
             <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display font-semibold text-4xl leading-none">
+              <span className="font-display ll-num font-semibold text-4xl leading-none">
                 {loading
                   ? '…'
                   : data?.counts.avgProcessingMs
@@ -149,7 +151,7 @@ export default function DashboardPage() {
                   : '—'}
               </span>
               {data?.counts.p95ProcessingMs ? (
-                <span className="text-xs font-mono text-mute">
+                <span className="text-xs font-mono ll-num text-mute">
                   p95 {(data.counts.p95ProcessingMs / 1000).toFixed(1)}s
                 </span>
               ) : null}
@@ -187,7 +189,7 @@ export default function DashboardPage() {
             ].map((stage, idx, arr) => (
               <React.Fragment key={stage.label}>
                 <div className="flex items-center gap-3 shrink-0">
-                  <div className={`w-11 h-11 rounded-full flex items-center justify-center font-display font-semibold text-lg ${stage.style}`}>
+                  <div className={`w-11 h-11 rounded-full flex items-center justify-center font-display ll-num font-semibold text-lg ${stage.style}`}>
                     {stage.count}
                   </div>
                   <div className="text-xs leading-snug">
@@ -209,7 +211,7 @@ export default function DashboardPage() {
             <div className="px-6 py-4 flex items-center justify-between border-b border-line">
               <h2 className="font-display font-semibold text-xl">Needs your eye</h2>
               <Link href="/documents" className="text-xs font-semibold text-ink inline-flex items-center gap-1 hover:underline">
-                View all <ArrowRight className="w-3.5 h-3.5" />
+                View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             </div>
 
