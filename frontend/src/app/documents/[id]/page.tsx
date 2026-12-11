@@ -15,15 +15,19 @@ import {
   RefreshCw,
   RotateCw,
   Save,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
+import { AppShell, useCurrentUser } from '@/components/AppShell';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
+import { useToast } from '@/components/ToastProvider';
 import { apiFetch, DocumentItem, ExtractionDetail, getEventsUrl, getFileUrl } from '@/lib/api';
-import { formatDecimalString, formatMoneyInput } from '@/lib/money';
+import { formatBytes } from '@/lib/format';
+import { formatDecimalString, formatMoneyInput, sumDecimalStrings } from '@/lib/money';
 
 interface DocumentDetailResponse {
   document: DocumentItem & { sha256: string; last_job_id: string | null };
@@ -121,14 +125,18 @@ function renderPinnedText(
   return nodes;
 }
 
-export default function DocumentReviewPage() {
+function DocumentReviewContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const currentUser = useCurrentUser();
+  const { pushToast } = useToast();
   const docId = params.id;
+  const isViewer = currentUser?.role === 'viewer';
 
   const [detail, setDetail] = useState<DocumentDetailResponse | null>(null);
   const [extraction, setExtraction] = useState<ExtractionDetail | null>(null);
   const [segmentIdx, setSegmentIdx] = useState(0);
+  const [pendingSegmentIdx, setPendingSegmentIdx] = useState<number | null>(null);
   const [formState, setFormState] = useState<Record<string, string>>({});
   const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
   const [lineItemsForm, setLineItemsForm] = useState<
@@ -138,9 +146,10 @@ export default function DocumentReviewPage() {
   const [showPins, setShowPins] = useState(true);
   const [viewerMode, setViewerMode] = useState<'pins' | 'original'>('pins');
   const [rightTab, setRightTab] = useState<'fields' | 'lines' | 'issues' | 'history'>('fields');
-  const [mobileTab, setMobileTab] = useState<'document' | 'fields' | 'issues'>('fields');
+  const [mobileTab, setMobileTab] = useState<'document' | 'fields' | 'lines' | 'issues' | 'history'>('fields');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [reprocessing, setReprocessing] = useState(false);
   const [liveStage, setLiveStage] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'ok' | 'er'; text: string } | null>(null);
@@ -154,6 +163,10 @@ export default function DocumentReviewPage() {
   const [rotationDeg, setRotationDeg] = useState(0);
   const [versions, setVersions] = useState<ExtractionVersionItem[]>([]);
   const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+  const [pendingRestoreVersion, setPendingRestoreVersion] = useState<number | null>(null);
+
+  const hasUnsavedChanges = dirtyFields.size > 0 || lineItemsDirty;
+  const dirtyCount = dirtyFields.size + (lineItemsDirty ? 1 : 0);
 
   const dirtyFieldsRef = React.useRef(dirtyFields);
   const lineItemsDirtyRef = React.useRef(lineItemsDirty);
@@ -162,6 +175,17 @@ export default function DocumentReviewPage() {
     dirtyFieldsRef.current = dirtyFields;
     lineItemsDirtyRef.current = lineItemsDirty;
   }, [dirtyFields, lineItemsDirty]);
+
+  // Warn before leaving page with unsaved edits
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   const loadData = useCallback(async () => {
     try {
@@ -280,7 +304,28 @@ export default function DocumentReviewPage() {
     }
   }, []);
 
+  const handleSegmentSelect = (targetIdx: number) => {
+    if (targetIdx === segmentIdx) return;
+    if (hasUnsavedChanges) {
+      setPendingSegmentIdx(targetIdx);
+      return;
+    }
+    setSaveState('idle');
+    setSegmentIdx(targetIdx);
+  };
+
+  const confirmSegmentSwitch = () => {
+    if (pendingSegmentIdx === null) return;
+    const nextIdx = pendingSegmentIdx;
+    setPendingSegmentIdx(null);
+    setDirtyFields(new Set());
+    setLineItemsDirty(false);
+    setSaveState('idle');
+    setSegmentIdx(nextIdx);
+  };
+
   const handleRestoreVersion = async (targetVersion: number) => {
+    setPendingRestoreVersion(null);
     setRestoringVersion(targetVersion);
     setBanner(null);
     try {
@@ -291,17 +336,24 @@ export default function DocumentReviewPage() {
       setExtraction(restored);
       setDirtyFields(new Set());
       setLineItemsDirty(false);
-      setBanner({ type: 'ok', text: `Restored extraction values from v${targetVersion} (now v${restored.version}).` });
+      setSaveState('saved');
+      const msg = `Restored extraction values from v${targetVersion} (now v${restored.version}).`;
+      setBanner({ type: 'ok', text: msg });
+      pushToast({ tone: 'ok', message: msg });
       void loadData();
     } catch (err) {
-      setBanner({ type: 'er', text: (err as Error).message });
+      const msg = (err as Error).message;
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'er', message: msg });
     } finally {
       setRestoringVersion(null);
     }
   };
 
   const saveFields = async (overrides?: Record<string, string | null>, reason?: string) => {
+    if (isViewer) return;
     setSaving(true);
+    setSaveState('saving');
     setBanner(null);
     try {
       const payload: Record<string, unknown> = {};
@@ -316,7 +368,7 @@ export default function DocumentReviewPage() {
           payload[f.key] = formState[f.key]?.trim() || null;
         }
       }
-      if (lineItemsDirty && lineItemsForm.length > 0) {
+      if (lineItemsDirty) {
         payload.line_items = lineItemsForm;
       }
       if (reason) payload.reason = reason;
@@ -328,10 +380,21 @@ export default function DocumentReviewPage() {
       setExtraction(updated);
       setDirtyFields(new Set());
       setLineItemsDirty(false);
-      setBanner({ type: 'ok', text: 'Corrections saved, audited, and re-validated.' });
+      setSaveState('saved');
+      const msg = 'Corrections saved, audited, and re-validated.';
+      setBanner({ type: 'ok', text: msg });
+      pushToast({ tone: 'ok', message: msg });
       loadData();
     } catch (err) {
-      setBanner({ type: 'er', text: (err as Error).message });
+      const msg = (err as Error).message;
+      setSaveState('failed');
+      setBanner({ type: 'er', text: msg });
+      pushToast({
+        tone: 'er',
+        message: `Save failed: ${msg}`,
+        actionLabel: 'Retry',
+        onAction: () => void saveFields(overrides, reason),
+      });
     } finally {
       setSaving(false);
     }
@@ -342,7 +405,13 @@ export default function DocumentReviewPage() {
     [extraction],
   );
 
+  const lineItemsTotal = useMemo(
+    () => sumDecimalStrings(lineItemsForm.map((li) => li.amount), formState.currency || extraction?.fields.currency?.value),
+    [lineItemsForm, formState.currency, extraction?.fields.currency?.value],
+  );
+
   const submitApprove = async (acknowledgedIssueIds?: string[], reason?: string) => {
+    if (isViewer) return;
     setBanner(null);
     try {
       const res = await apiFetch<{ nextReviewId?: string | null }>(`/documents/${docId}/approve`, {
@@ -356,17 +425,29 @@ export default function DocumentReviewPage() {
       setApproveOpen(false);
       setApproveReason('');
       if (res.nextReviewId) {
+        pushToast({ tone: 'ok', message: 'Document approved. Opening next review item.' });
         router.push(`/documents/${res.nextReviewId}`);
       } else {
-        setBanner({ type: 'ok', text: 'Document approved. All review items complete.' });
+        const msg = 'Document approved. All review items complete.';
+        setBanner({ type: 'ok', text: msg });
+        pushToast({ tone: 'ok', message: msg });
         void loadData();
       }
     } catch (err) {
-      setBanner({ type: 'er', text: (err as Error).message });
+      const msg = (err as Error).message;
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'er', message: msg });
     }
   };
 
   const handleApproveAndNext = async () => {
+    if (isViewer) return;
+    if (hasUnsavedChanges) {
+      const msg = 'Save your unsaved edits before approving this document.';
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'wn', message: msg, actionLabel: 'Save now', onAction: () => void saveFields() });
+      return;
+    }
     if (openErrorIssues.length > 0) {
       setApproveOpen(true);
       setRejectOpen(false);
@@ -388,6 +469,7 @@ export default function DocumentReviewPage() {
   };
 
   const handleReject = async () => {
+    if (isViewer) return;
     const trimmed = rejectReason.trim();
     if (trimmed.length < 3) {
       setBanner({ type: 'er', text: 'Please enter a rejection reason (at least 3 characters).' });
@@ -401,14 +483,19 @@ export default function DocumentReviewPage() {
       });
       setRejectOpen(false);
       setRejectReason('');
-      setBanner({ type: 'er', text: 'Document marked as rejected.' });
+      const msg = 'Document marked as rejected.';
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'wn', message: msg });
       void loadData();
     } catch (err) {
-      setBanner({ type: 'er', text: (err as Error).message });
+      const msg = (err as Error).message;
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'er', message: msg });
     }
   };
 
   const handleReprocess = async () => {
+    if (isViewer) return;
     setReprocessing(true);
     setBanner(null);
     try {
@@ -416,10 +503,14 @@ export default function DocumentReviewPage() {
         method: 'POST',
         body: JSON.stringify({ forceExtract: true }),
       });
-      setBanner({ type: 'ok', text: 'Reprocessing job enqueued.' });
+      const msg = 'Reprocessing job queued. Live status will update automatically.';
+      setBanner({ type: 'ok', text: msg });
+      pushToast({ tone: 'info', message: msg });
       loadData();
     } catch (err) {
-      setBanner({ type: 'er', text: (err as Error).message });
+      const msg = (err as Error).message;
+      setBanner({ type: 'er', text: msg });
+      pushToast({ tone: 'er', message: msg });
     } finally {
       setReprocessing(false);
     }
@@ -443,12 +534,12 @@ export default function DocumentReviewPage() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (!saving && extraction) void saveFields();
+        if (!isViewer && !saving && extraction) void saveFields();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
-        void handleApproveAndNext();
+        if (!isViewer) void handleApproveAndNext();
         return;
       }
       if (e.altKey && e.key.toLowerCase() === 'n') {
@@ -467,7 +558,6 @@ export default function DocumentReviewPage() {
   });
 
   return (
-    <AppShell collapsed>
       <div className="flex flex-col min-h-screen">
         {/* Top Review Header (LL-N18: title gets its own row on mobile) */}
         <header className="bg-card border-b border-line px-4 md:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center gap-3">
@@ -483,7 +573,7 @@ export default function DocumentReviewPage() {
               </h1>
               {doc && (
                 <div className="font-mono text-xs text-mute truncate">
-                  {doc.source_type} · {doc.page_count} page(s) · {(doc.size / 1024).toFixed(1)} KB
+                  {doc.source_type} · {doc.page_count} page(s) · {formatBytes(doc.size)}
                   {doc.processing_ms ? ` · read in ${(doc.processing_ms / 1000).toFixed(1)}s` : ''}
                   {doc.ocr_used ? ' · OCR used' : ' · text layer found, no OCR needed'}
                 </div>
@@ -492,6 +582,33 @@ export default function DocumentReviewPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             {doc && <StatusBadge status={doc.status} />}
+            {!isViewer && (
+              <span
+                role="status"
+                aria-live="polite"
+                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium whitespace-nowrap ${
+                  saveState === 'saving'
+                    ? 'bg-info-bg text-info'
+                    : saveState === 'failed'
+                    ? 'bg-er-bg text-er'
+                    : hasUnsavedChanges
+                    ? 'bg-wn-bg text-[#4A2A03]'
+                    : saveState === 'saved'
+                    ? 'bg-ok-bg text-ok'
+                    : 'bg-chip text-ink2'
+                }`}
+              >
+                {saveState === 'saving'
+                  ? 'Saving…'
+                  : saveState === 'failed'
+                  ? 'Save failed'
+                  : hasUnsavedChanges
+                  ? `Unsaved changes (${dirtyCount})`
+                  : saveState === 'saved'
+                  ? 'Saved'
+                  : 'All changes saved'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setShortcutsOpen((v) => !v)}
@@ -501,32 +618,42 @@ export default function DocumentReviewPage() {
             >
               <Keyboard className="w-3.5 h-3.5" />
             </button>
-            <button type="button" onClick={handleReprocess} disabled={reprocessing} className="ll-btn h-10 text-xs">
-              <RefreshCw className={`w-3.5 h-3.5 ${reprocessing ? 'animate-spin' : ''}`} />
-              Reprocess
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRejectOpen(true);
-                setApproveOpen(false);
-              }}
-              className="ll-btn h-10 text-xs border-er text-er hover:bg-er-bg"
-            >
-              <X className="w-3.5 h-3.5" />
-              Reject
-            </button>
-            <button
-              type="button"
-              onClick={handleApproveAndNext}
-              title="Approve and advance (Ctrl/Cmd+Enter)"
-              className="ll-btn ll-btn-primary h-10 text-xs whitespace-nowrap"
-            >
-              <Check className="w-3.5 h-3.5" />
-              Approve and next
-            </button>
+            {!isViewer && (
+              <>
+                <button type="button" onClick={handleReprocess} disabled={reprocessing} className="ll-btn h-10 text-xs">
+                  <RefreshCw className={`w-3.5 h-3.5 ${reprocessing ? 'animate-spin' : ''}`} />
+                  Reprocess
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectOpen(true);
+                    setApproveOpen(false);
+                  }}
+                  className="ll-btn h-10 text-xs border-er text-er hover:bg-er-bg"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApproveAndNext}
+                  title="Approve and advance (Ctrl/Cmd+Enter)"
+                  className="ll-btn ll-btn-primary h-10 text-xs whitespace-nowrap"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Approve and next
+                </button>
+              </>
+            )}
           </div>
         </header>
+
+        {isViewer && (
+          <div role="status" className="mx-4 md:mx-6 mt-3 px-4 py-2.5 rounded-btn bg-chip border border-line text-ink2 text-xs font-medium">
+            Read-only viewer access — you can inspect fields, source pins, line items, and audit history, but editing and approval require reviewer permissions.
+          </div>
+        )}
 
         {shortcutsOpen && (
           <div className="mx-4 md:mx-6 mt-3 ll-card p-4 bg-card border-ink/20 space-y-2" role="dialog" aria-label="Keyboard shortcuts">
@@ -625,14 +752,14 @@ export default function DocumentReviewPage() {
         {/* Multi-segment switcher when PDF/Excel split into multiple invoices */}
         {detail?.segments && detail.segments.length > 1 && (
           <div className="mx-4 md:mx-6 mt-3 flex items-center gap-2 overflow-x-auto">
-            <span className="ll-lbl">Invoices in file ({detail.segments.length}):</span>
+            <span className="ll-lbl shrink-0">Invoices in file ({detail.segments.length}):</span>
             {detail.segments.map((seg) => (
               <button
                 key={seg.id}
                 type="button"
-                onClick={() => setSegmentIdx(seg.segment_index)}
-                className={`h-8 px-3 rounded-full text-xs font-mono border ${
-                  segmentIdx === seg.segment_index ? 'bg-ink text-card border-ink' : 'bg-card border-line text-ink2'
+                onClick={() => handleSegmentSelect(seg.segment_index)}
+                className={`h-8 px-3 rounded-full text-xs font-mono border shrink-0 cursor-pointer ${
+                  segmentIdx === seg.segment_index ? 'bg-ink text-card border-ink' : 'bg-card border-line text-ink2 hover:bg-chip'
                 }`}
               >
                 #{seg.segment_index + 1} {seg.invoice_no || seg.supplier || 'Invoice'}
@@ -643,20 +770,27 @@ export default function DocumentReviewPage() {
 
         {/* Mobile 390px Tab Switcher */}
         <div className="lg:hidden px-4 pt-3">
-          <div className="flex h-12 rounded-[14px] bg-chip p-1 gap-1" role="tablist" aria-label="Document review sections">
-            {(['document', 'fields', 'issues'] as const).map((tab) => (
+          <div className="flex h-12 rounded-[14px] bg-chip p-1 gap-1 overflow-x-auto" role="tablist" aria-label="Document review sections">
+            {(
+              [
+                { id: 'document', label: 'Document' },
+                { id: 'fields', label: 'Fields' },
+                { id: 'lines', label: `Lines (${lineItemsForm.length})` },
+                { id: 'issues', label: `Issues (${extraction?.validationIssues.length ?? 0})` },
+                { id: 'history', label: `History (${extraction?.corrections.length ?? 0})` },
+              ] as const
+            ).map((tab) => (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
                 role="tab"
-                aria-selected={mobileTab === tab}
-                onClick={() => setMobileTab(tab)}
-                className={`flex-1 rounded-[10px] text-sm font-medium capitalize ${
-                  mobileTab === tab ? 'bg-ink text-card' : 'text-ink2'
+                aria-selected={mobileTab === tab.id}
+                onClick={() => setMobileTab(tab.id)}
+                className={`flex-1 min-w-[72px] px-2 rounded-[10px] text-xs font-medium whitespace-nowrap ${
+                  mobileTab === tab.id ? 'bg-ink text-card' : 'text-ink2'
                 }`}
               >
-                {tab}
-                {tab === 'issues' && extraction ? ` (${extraction.validationIssues.length})` : ''}
+                {tab.label}
               </button>
             ))}
           </div>
@@ -895,17 +1029,22 @@ export default function DocumentReviewPage() {
                             <input
                               id={`field-${f.key}`}
                               type="text"
+                              readOnly={isViewer}
                               value={formState[f.key] ?? ''}
                               aria-invalid={hasErr || undefined}
                               aria-describedby={fieldIssue ? `err-${f.key}` : undefined}
                               onFocus={() => handleFocusField(f.key)}
                               onChange={(e) => {
+                                if (isViewer) return;
                                 const v = e.target.value;
                                 setFormState((prev) => ({ ...prev, [f.key]: v }));
                                 setDirtyFields((prev) => new Set(prev).add(f.key));
+                                setSaveState('idle');
                               }}
                               placeholder="null"
-                              className={`w-full h-9 px-2.5 rounded-lg border text-sm bg-white transition-colors ${
+                              className={`w-full h-9 px-2.5 rounded-lg border text-sm transition-colors ${
+                                isViewer ? 'bg-chip/40 text-ink2 cursor-default' : 'bg-white'
+                              } ${
                                 f.mono ? 'font-mono ll-num' : ''
                               } ${isDirty ? 'bg-highlighter/25 border-ink font-medium' : activeField === f.key ? 'border-ink ring-2 ring-ink/15' : hasErr ? 'border-er' : 'border-line'}`}
                             />
@@ -934,77 +1073,209 @@ export default function DocumentReviewPage() {
                       })}
                     </div>
 
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-mute">Saved as an audit entry: old value, new value, who, when.</span>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => saveFields()}
-                        className="ll-btn ll-btn-primary h-10 text-xs"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        {saving ? 'Saving…' : 'Save corrections'}
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute bg-chip/50 rounded-lg px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-ok" aria-hidden="true" />
+                          ≥ 85% high
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-wn" aria-hidden="true" />
+                          60–84% review
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-er" aria-hidden="true" />
+                          &lt; 60% low
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-info" aria-hidden="true" />
+                          Manual edit
+                        </span>
+                      </div>
+                      <span>Saved with full audit trail</span>
                     </div>
+
+                    {!isViewer && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-mute">
+                          {hasUnsavedChanges
+                            ? `${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} — press Ctrl/⌘+S to save.`
+                            : 'Saved as an audit entry: old value, new value, who, when.'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={saving || (!hasUnsavedChanges && saveState !== 'failed')}
+                          onClick={() => saveFields()}
+                          className="ll-btn ll-btn-primary h-10 text-xs disabled:opacity-50"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {saving ? 'Saving…' : saveState === 'failed' ? 'Retry save' : 'Save corrections'}
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
 
               {/* Line Items Editable Tab */}
-              <div className={`ll-card p-5 space-y-3 ${rightTab !== 'lines' ? 'hidden' : 'block'}`}>
-                <div className="flex items-center justify-between">
-                  <div className="ll-lbl">Line items ({lineItemsForm.length})</div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLineItemsForm((prev) => [...prev, { description: '', quantity: '1', unit_price: '0.00', amount: '0.00' }])
-                    }
-                    className="ll-btn h-8 px-3 text-xs"
-                  >
-                    + Add row
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {lineItemsForm.map((li, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                      <input
-                        value={li.description}
-                        onChange={(e) =>
-                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
-                        }
-                        placeholder="Description"
-                        className="col-span-5 h-9 px-2.5 rounded-lg border border-line bg-white text-xs"
-                      />
-                      <input
-                        value={li.quantity}
-                        onChange={(e) =>
-                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))
-                        }
-                        placeholder="Qty"
-                        className="col-span-2 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
-                      />
-                      <input
-                        value={li.unit_price}
-                        onChange={(e) =>
-                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, unit_price: e.target.value } : r)))
-                        }
-                        placeholder="Unit"
-                        className="col-span-2 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
-                      />
-                      <input
-                        value={li.amount}
-                        onChange={(e) =>
-                          setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: e.target.value } : r)))
-                        }
-                        placeholder="Amount"
-                        className="col-span-3 h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono text-right"
-                      />
+              <div
+                className={`ll-card p-5 space-y-3 ${
+                  mobileTab !== 'lines' ? 'hidden lg:block' : 'block'
+                } ${rightTab !== 'lines' ? 'lg:hidden' : ''}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="ll-lbl">Line items ({lineItemsForm.length})</div>
+                    <div className="text-xs text-mute font-mono ll-num mt-0.5">
+                      Line sum: {formState.currency || extraction?.fields.currency?.value || ''} {lineItemsTotal}
                     </div>
-                  ))}
+                  </div>
+                  {!isViewer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLineItemsForm((prev) => [...prev, { description: '', quantity: '1', unit_price: '0.00', amount: '0.00' }]);
+                        setLineItemsDirty(true);
+                        setSaveState('idle');
+                      }}
+                      className="ll-btn h-8 px-3 text-xs"
+                    >
+                      + Add row
+                    </button>
+                  )}
                 </div>
-                <button type="button" disabled={saving} onClick={() => saveFields(undefined, 'Line items updated')} className="ll-btn ll-btn-primary h-9 text-xs">
-                  Save line items
-                </button>
+
+                {lineItemsForm.length === 0 ? (
+                  <div className="text-xs text-mute py-4 text-center border border-dashed border-line rounded-lg">
+                    No line items extracted for this invoice.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-1 text-[11px] font-medium text-mute">
+                      <span className="col-span-5">Description</span>
+                      <span className="col-span-2 text-right">Qty</span>
+                      <span className="col-span-2 text-right">Unit price</span>
+                      <span className="col-span-2 text-right">Amount</span>
+                      <span className="col-span-1 text-right">Action</span>
+                    </div>
+                    {lineItemsForm.map((li, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 sm:p-0 rounded-lg border border-line sm:border-0 bg-paper/40 sm:bg-transparent"
+                      >
+                        <div className="col-span-2 sm:col-span-5">
+                          <label className="sm:hidden block text-[10px] text-mute mb-0.5" htmlFor={`li-desc-${idx}`}>
+                            Description
+                          </label>
+                          <input
+                            id={`li-desc-${idx}`}
+                            readOnly={isViewer}
+                            value={li.description}
+                            onChange={(e) => {
+                              if (isViewer) return;
+                              const val = e.target.value;
+                              setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, description: val } : r)));
+                              setLineItemsDirty(true);
+                              setSaveState('idle');
+                            }}
+                            placeholder="Description"
+                            className="w-full h-9 px-2.5 rounded-lg border border-line bg-white text-xs"
+                          />
+                        </div>
+                        <div className="col-span-1 sm:col-span-2">
+                          <label className="sm:hidden block text-[10px] text-mute mb-0.5" htmlFor={`li-qty-${idx}`}>
+                            Quantity
+                          </label>
+                          <input
+                            id={`li-qty-${idx}`}
+                            readOnly={isViewer}
+                            value={li.quantity}
+                            onChange={(e) => {
+                              if (isViewer) return;
+                              const val = e.target.value;
+                              setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, quantity: val } : r)));
+                              setLineItemsDirty(true);
+                              setSaveState('idle');
+                            }}
+                            placeholder="Qty"
+                            className="w-full h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono ll-num text-right"
+                          />
+                        </div>
+                        <div className="col-span-1 sm:col-span-2">
+                          <label className="sm:hidden block text-[10px] text-mute mb-0.5" htmlFor={`li-unit-${idx}`}>
+                            Unit price
+                          </label>
+                          <input
+                            id={`li-unit-${idx}`}
+                            readOnly={isViewer}
+                            value={li.unit_price}
+                            onChange={(e) => {
+                              if (isViewer) return;
+                              const val = e.target.value;
+                              setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, unit_price: val } : r)));
+                              setLineItemsDirty(true);
+                              setSaveState('idle');
+                            }}
+                            placeholder="Unit"
+                            className="w-full h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono ll-num text-right"
+                          />
+                        </div>
+                        <div className="col-span-1 sm:col-span-2">
+                          <label className="sm:hidden block text-[10px] text-mute mb-0.5" htmlFor={`li-amt-${idx}`}>
+                            Amount
+                          </label>
+                          <input
+                            id={`li-amt-${idx}`}
+                            readOnly={isViewer}
+                            value={li.amount}
+                            onChange={(e) => {
+                              if (isViewer) return;
+                              const val = e.target.value;
+                              setLineItemsForm((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: val } : r)));
+                              setLineItemsDirty(true);
+                              setSaveState('idle');
+                            }}
+                            placeholder="Amount"
+                            className="w-full h-9 px-2 rounded-lg border border-line bg-white text-xs font-mono ll-num text-right"
+                          />
+                        </div>
+                        <div className="col-span-1 sm:col-span-1 flex justify-end self-end sm:self-center">
+                          {!isViewer && (
+                            <button
+                              type="button"
+                              aria-label={`Remove line item ${idx + 1}`}
+                              title={`Remove line item ${idx + 1}`}
+                              onClick={() => {
+                                setLineItemsForm((prev) => prev.filter((_, i) => i !== idx));
+                                setLineItemsDirty(true);
+                                setSaveState('idle');
+                              }}
+                              className="w-9 h-9 rounded-lg border border-line hover:border-er hover:text-er hover:bg-er-bg flex items-center justify-center text-mute transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!isViewer && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+                    <span className="text-xs text-mute">
+                      {lineItemsDirty ? 'Unsaved line-item changes' : 'Line items synced with extraction'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={saving || !lineItemsDirty}
+                      onClick={() => saveFields(undefined, 'Line items updated')}
+                      className="ll-btn ll-btn-primary h-9 text-xs disabled:opacity-50"
+                    >
+                      {saving ? 'Saving…' : 'Save line items'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Validation Issues Panel (always visible below Fields on desktop, or dedicated tab) */}
@@ -1040,7 +1311,7 @@ export default function DocumentReviewPage() {
                             {iss.code}
                           </span>
                           <div className="flex-1 leading-relaxed">{iss.message}</div>
-                          {expectedTotal && (
+                          {expectedTotal && !isViewer && (
                             <button
                               type="button"
                               disabled={saving}
@@ -1058,7 +1329,11 @@ export default function DocumentReviewPage() {
               </div>
 
               {/* Audit Trail & Extraction Versions Tab */}
-              <div className={`ll-card p-5 space-y-5 ${rightTab !== 'history' ? 'hidden' : 'block'}`}>
+              <div
+                className={`ll-card p-5 space-y-5 ${
+                  mobileTab !== 'history' ? 'hidden lg:block' : 'block'
+                } ${rightTab !== 'history' ? 'lg:hidden' : ''}`}
+              >
                 <div className="space-y-2.5">
                   <div className="ll-lbl flex items-center gap-1.5">
                     <History className="w-3.5 h-3.5" />
@@ -1084,11 +1359,11 @@ export default function DocumentReviewPage() {
                               {v.llm_provider || 'manual'} · {new Date(v.created_at).toLocaleString()}
                             </div>
                           </div>
-                          {!v.is_current && (
+                          {!v.is_current && !isViewer && (
                             <button
                               type="button"
                               disabled={restoringVersion !== null}
-                              onClick={() => handleRestoreVersion(v.version)}
+                              onClick={() => setPendingRestoreVersion(v.version)}
                               className="ll-btn h-8 px-2.5 text-xs"
                             >
                               {restoringVersion === v.version ? 'Restoring…' : `Restore v${v.version}`}
@@ -1124,7 +1399,38 @@ export default function DocumentReviewPage() {
             </section>
           </div>
         )}
+
+        <ConfirmDialog
+          open={pendingSegmentIdx !== null}
+          title="Discard unsaved changes?"
+          description={`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on invoice #${segmentIdx + 1}. Switching to invoice #${(pendingSegmentIdx ?? 0) + 1} will discard those edits unless you save first.`}
+          confirmLabel="Discard & switch"
+          cancelLabel="Stay here"
+          destructive
+          onConfirm={confirmSegmentSwitch}
+          onCancel={() => setPendingSegmentIdx(null)}
+        />
+
+        <ConfirmDialog
+          open={pendingRestoreVersion !== null}
+          title={`Restore extraction v${pendingRestoreVersion ?? ''}?`}
+          description={`This creates a new current version populated with the values from v${pendingRestoreVersion ?? ''}. All prior versions and audit entries remain preserved in History.`}
+          confirmLabel={`Restore v${pendingRestoreVersion ?? ''}`}
+          cancelLabel="Cancel"
+          busy={restoringVersion !== null}
+          onConfirm={() => {
+            if (pendingRestoreVersion !== null) void handleRestoreVersion(pendingRestoreVersion);
+          }}
+          onCancel={() => setPendingRestoreVersion(null)}
+        />
       </div>
+  );
+}
+
+export default function DocumentReviewPage() {
+  return (
+    <AppShell collapsed>
+      <DocumentReviewContent />
     </AppShell>
   );
 }
