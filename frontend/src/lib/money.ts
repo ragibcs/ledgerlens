@@ -64,6 +64,36 @@ export function formatMoney(
   return currency ? `${currency} ${formatted}` : formatted;
 }
 
+export function sumDecimalStrings(values: Array<string | null | undefined>, currency?: string | null): string {
+  const scale = BigInt(10000);
+  let totalScaled = BigInt(0);
+  let count = 0;
+
+  for (const raw of values) {
+    if (!raw) continue;
+    const cleaned = raw.replace(/,/g, '').trim();
+    const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cleaned);
+    if (!m) continue;
+    const neg = m[1] === '-';
+    const whole = BigInt(m[2]);
+    const fracPadded = ((m[3] || '') + '0000').slice(0, 4);
+    const val = whole * scale + BigInt(fracPadded);
+    totalScaled += neg ? -val : val;
+    count += 1;
+  }
+
+  const decimals = currencyMinorUnits(currency);
+  if (count === 0) return formatDecimalString('0', decimals);
+
+  const neg = totalScaled < BigInt(0);
+  const abs = neg ? -totalScaled : totalScaled;
+  const whole = abs / scale;
+  const frac4 = (abs % scale).toString().padStart(4, '0');
+  const significantFrac = frac4.replace(/0+$/, '');
+  const targetDecimals = Math.max(decimals, significantFrac.length);
+  return formatDecimalString(`${neg ? '-' : ''}${whole.toString()}.${frac4}`, targetDecimals);
+}
+
 export function formatReviewHeadline(reviewCount: number): string {
   if (reviewCount <= 0) return 'Every invoice in the ledger is checked.';
   return reviewCount === 1
