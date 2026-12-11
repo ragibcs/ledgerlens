@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   FileText,
   History,
@@ -11,7 +11,13 @@ import {
   Search,
   Upload,
 } from 'lucide-react';
-import { apiFetch, clearAuth, getStoredUser, UserProfile } from '@/lib/api';
+import { apiFetch, clearAuth, getStoredUser, setAuth, UserProfile } from '@/lib/api';
+
+const CurrentUserContext = createContext<UserProfile | null>(null);
+
+export function useCurrentUser(): UserProfile | null {
+  return useContext(CurrentUserContext);
+}
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview', mobileLabel: 'Home', icon: LayoutGrid },
@@ -44,14 +50,36 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(() => getStoredUser());
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
-    if (user) return;
-    apiFetch<{ user: UserProfile }>('/auth/me')
-      .then((res) => setUser(res.user))
-      .catch(() => router.replace('/login'));
-  }, [router, user]);
+    let active = true;
+    const timer = setTimeout(() => {
+      if (!active) return;
+      const cached = getStoredUser();
+      if (cached) {
+        setUser(cached);
+        setAuthReady(true);
+        return;
+      }
+      apiFetch<{ user: UserProfile }>('/auth/me')
+        .then((res) => {
+          if (!active) return;
+          setAuth(undefined, res.user);
+          setUser(res.user);
+          setAuthReady(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          router.replace('/login');
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [router]);
 
   const handleLogout = async () => {
     try {
@@ -226,7 +254,25 @@ export function AppShell({
         tabIndex={-1}
         className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 focus:outline-none"
       >
-        {children}
+        <CurrentUserContext.Provider value={user}>
+          {authReady ? (
+            children
+          ) : (
+            <div
+              role="status"
+              aria-label="Verifying session"
+              className="p-6 sm:p-10 max-w-[1280px] mx-auto space-y-5"
+            >
+              <div className="h-8 w-48 rounded-lg bg-line/60 animate-pulse" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
+                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
+                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
+              </div>
+              <div className="h-64 rounded-card bg-card border border-line animate-pulse" />
+            </div>
+          )}
+        </CurrentUserContext.Provider>
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
@@ -241,12 +287,20 @@ export function AppShell({
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center min-w-[56px] min-h-[44px] rounded-lg px-2 text-[11px] font-medium transition-colors ${
+              className={`relative flex flex-col items-center justify-center min-w-[56px] min-h-[44px] rounded-lg px-2 text-[11px] font-medium transition-colors ${
                 active ? 'text-highlighter bg-ledgerActive/70' : 'text-[#CFC8B5]'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span className="whitespace-nowrap">{mobileLabel}</span>
+              {href === '/documents' && typeof reviewCount === 'number' && reviewCount > 0 && (
+                <span
+                  aria-label={`${reviewCount} needing review`}
+                  className="absolute top-0.5 right-1 font-mono ll-num text-[10px] leading-none font-bold bg-highlighter text-ledger rounded-full px-1.5 py-0.5"
+                >
+                  {reviewCount > 99 ? '99+' : reviewCount}
+                </span>
+              )}
             </Link>
           );
         })}

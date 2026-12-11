@@ -150,7 +150,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, _retried
     }
     if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
       clearAuth();
-      window.location.assign('/login');
+      // Full browser navigation clears stale in-memory state after auth expiry outside React components
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign('/login?reason=expired');
     }
     throw new Error(msg);
   }

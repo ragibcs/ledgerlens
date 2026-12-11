@@ -1,11 +1,13 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import React, { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import React, { Suspense, useState } from 'react';
 import { apiFetch, setAuth, UserProfile } from '@/lib/api';
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionExpired = searchParams.get('reason') === 'expired';
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -118,6 +120,12 @@ export default function LoginPage() {
             </h2>
           </div>
 
+          {sessionExpired && !error && !mustChange && (
+            <div role="status" className="rounded-btn bg-wn-bg border border-wn/25 text-wn px-4 py-3 text-sm font-medium">
+              Your session expired. Sign in again to continue.
+            </div>
+          )}
+
           {error && (
             <div role="alert" className="rounded-btn bg-er-bg border border-er/25 text-er px-4 py-3 text-sm font-medium">
               {error}
@@ -187,10 +195,11 @@ export default function LoginPage() {
                 type="password"
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
-                minLength={6}
+                minLength={mode === 'register' ? 12 : 6}
                 aria-invalid={Boolean(error)}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'register' ? 'At least 12 characters' : undefined}
                 className="ll-input h-12 px-3.5 text-sm"
               />
             </div>
@@ -222,5 +231,13 @@ export default function LoginPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+      <LoginPageContent />
+    </Suspense>
   );
 }
