@@ -630,6 +630,276 @@
     }
   },
   {
+    "filename": "heldout_00_HO-5100.pdf",
+    "category": "held_out_pdf",
+    "template": 0,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5100",
+      "invoice_date": "2026-05-17",
+      "supplier_name": "KESTREL ADVISORY LLP",
+      "customer_name": "Beacon Industrial Corp",
+      "subtotal": "1110.0000",
+      "tax": "55.5000",
+      "total": "1165.5000",
+      "currency": "GBP",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_01_HO-5101.pdf",
+    "category": "held_out_pdf",
+    "template": 1,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5101",
+      "invoice_date": "2026-08-19",
+      "supplier_name": "ALPENWERK MASCHINEN AG",
+      "customer_name": "Lumina Retail Holdings",
+      "subtotal": "6355.0000",
+      "tax": "317.7500",
+      "total": "6672.7500",
+      "currency": "EUR",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_02_HO-5102.pdf",
+    "category": "held_out_pdf",
+    "template": 2,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5102",
+      "invoice_date": "2026-08-19",
+      "supplier_name": "HARBORLINE CARRIERS PTE LTD",
+      "customer_name": "Solstice Foods Group",
+      "subtotal": "3759.0000",
+      "tax": "187.9500",
+      "total": "3946.9500",
+      "currency": "GBP",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "heldout_03_HO-5103.pdf",
+    "category": "held_out_pdf",
+    "template": 0,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5103",
+      "invoice_date": "2026-05-05",
+      "supplier_name": "VERDANT BIO LABS INC",
+      "customer_name": "Cinder Architecture Studio",
+      "subtotal": "4590.0000",
+      "tax": "229.5000",
+      "total": "4819.5000",
+      "currency": "USD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_04_HO-5104.pdf",
+    "category": "held_out_pdf",
+    "template": 1,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5104",
+      "invoice_date": "2026-09-04",
+      "supplier_name": "NORDIC TIMBER EXPORT AB",
+      "customer_name": "Orchard Medical Supply",
+      "subtotal": "1392.0000",
+      "tax": "69.6000",
+      "total": "1461.6000",
+      "currency": "EUR",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_05_HO-5105.pdf",
+    "category": "held_out_pdf",
+    "template": 2,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5105",
+      "invoice_date": "2026-02-16",
+      "supplier_name": "KESTREL ADVISORY LLP",
+      "customer_name": "Beacon Industrial Corp",
+      "subtotal": "972.0000",
+      "tax": "48.6000",
+      "total": "1020.6000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "heldout_06_HO-5106.pdf",
+    "category": "held_out_pdf",
+    "template": 0,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5106",
+      "invoice_date": "2026-10-01",
+      "supplier_name": "ALPENWERK MASCHINEN AG",
+      "customer_name": "Lumina Retail Holdings",
+      "subtotal": "2226.0000",
+      "tax": "111.3000",
+      "total": "2337.3000",
+      "currency": "CAD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "heldout_07_HO-5107.pdf",
+    "category": "held_out_pdf",
+    "template": 1,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5107",
+      "invoice_date": "2026-08-08",
+      "supplier_name": "HARBORLINE CARRIERS PTE LTD",
+      "customer_name": "Solstice Foods Group",
+      "subtotal": "495.0000",
+      "tax": "24.7500",
+      "total": "519.7500",
+      "currency": "EUR",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "heldout_08_HO-5108.pdf",
+    "category": "held_out_pdf",
+    "template": 2,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5108",
+      "invoice_date": "2026-03-28",
+      "supplier_name": "VERDANT BIO LABS INC",
+      "customer_name": "Cinder Architecture Studio",
+      "subtotal": "3402.0000",
+      "tax": "170.1000",
+      "total": "3572.1000",
+      "currency": "CAD",
+      "line_count": 1
+    }
+  },
+  {
+    "filename": "heldout_09_HO-5109.pdf",
+    "category": "held_out_pdf",
+    "template": 0,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5109",
+      "invoice_date": "2026-03-11",
+      "supplier_name": "NORDIC TIMBER EXPORT AB",
+      "customer_name": "Orchard Medical Supply",
+      "subtotal": "5269.0000",
+      "tax": "263.4500",
+      "total": "5532.4500",
+      "currency": "CAD",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "heldout_10_HO-5110.pdf",
+    "category": "held_out_pdf",
+    "template": 1,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5110",
+      "invoice_date": "2026-10-18",
+      "supplier_name": "KESTREL ADVISORY LLP",
+      "customer_name": "Beacon Industrial Corp",
+      "subtotal": "5239.0000",
+      "tax": "261.9500",
+      "total": "5500.9500",
+      "currency": "EUR",
+      "line_count": 3
+    }
+  },
+  {
+    "filename": "heldout_11_HO-5111.pdf",
+    "category": "held_out_pdf",
+    "template": 2,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5111",
+      "invoice_date": "2026-10-26",
+      "supplier_name": "ALPENWERK MASCHINEN AG",
+      "customer_name": "Lumina Retail Holdings",
+      "subtotal": "6502.0000",
+      "tax": "325.1000",
+      "total": "6827.1000",
+      "currency": "CAD",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_12_HO-5112.pdf",
+    "category": "held_out_pdf",
+    "template": 0,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5112",
+      "invoice_date": "2026-03-17",
+      "supplier_name": "HARBORLINE CARRIERS PTE LTD",
+      "customer_name": "Solstice Foods Group",
+      "subtotal": "5894.5000",
+      "tax": "294.7200",
+      "total": "6189.2200",
+      "currency": "GBP",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_13_HO-5113.pdf",
+    "category": "held_out_pdf",
+    "template": 1,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5113",
+      "invoice_date": "2026-05-05",
+      "supplier_name": "VERDANT BIO LABS INC",
+      "customer_name": "Cinder Architecture Studio",
+      "subtotal": "5312.0000",
+      "tax": "265.6000",
+      "total": "5577.6000",
+      "currency": "EUR",
+      "line_count": 2
+    }
+  },
+  {
+    "filename": "heldout_14_HO-5114.pdf",
+    "category": "held_out_pdf",
+    "template": 2,
+    "expected_class": "invoice",
+    "expected_error_codes": [],
+    "truth": {
+      "invoice_number": "HO-5114",
+      "invoice_date": "2026-10-23",
+      "supplier_name": "NORDIC TIMBER EXPORT AB",
+      "customer_name": "Orchard Medical Supply",
+      "subtotal": "4060.0000",
+      "tax": "203.0000",
+      "total": "4263.0000",
+      "currency": "USD",
+      "line_count": 1
+    }
+  },
+  {
     "filename": "scan_00_SCN-4100.png",
     "category": "scanned_image",
     "expected_class": "invoice",
