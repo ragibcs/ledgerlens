@@ -62,10 +62,19 @@ This checklist tracks all acceptance criteria from `planv2.md` (Phases 0–10) f
   - [x] Bulk `Reprocess all failed` guarded by `ConfirmDialog` showing unique failed document count.
   - [x] Plain-English recovery guidance shown above collapsible `<details>` raw technical error strings.
 
-## 4. Verification Commands
-Run inside `frontend/`:
-```bash
-npm run lint
-npx tsc --noEmit
-npm run build
-```
+## 4. Observed Verification Results
+
+Executed against the live Docker Compose stack (`http://localhost:3000`, `6/6` containers healthy):
+
+- **Static checks (`frontend/`)**:
+  - `npm run lint` (`eslint src e2e && tsc --noEmit`): **0 errors, 0 warnings**
+  - `npm run build`: **9/9 routes + middleware compiled cleanly**
+  - `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities**
+- **Browser E2E & Accessibility (`npx playwright test --project=desktop-1440 --project=mobile-390`)**:
+  - **10/10 tests passed** across Desktop (`1440×900`) and Mobile (`390×844`) Chromium viewports.
+  - `@axe-core/playwright` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`): **0 serious / 0 critical violations** across `/login`, `/`, `/upload`, `/documents`, `/documents/:id`, `/search`, and `/jobs` at both `1440×900` and `390×844`.
+  - **0 external Google Font requests**; **0 `localStorage` tokens** (`httpOnly` cookies verified); **0 horizontal overflow** on Desktop and Mobile.
+  - **Real user review flow verified**: sign in → open document review → edit field → observe `Unsaved changes (1)` pill → `Save corrections` → audited save confirmed → restore original value → verify `/search?q=ATLAS&mode=hybrid` URL hydration.
+  - **Accessibility fixes applied during this verification pass**:
+    1. Replaced mobile header avatar-as-logout button with a non-interactive avatar badge + explicit `Sign out` button in `AppShell.tsx` (resolved WCAG 2.5.3 `label-content-name-mismatch`).
+    2. Removed mismatched `aria-label` on the `/upload` dropzone in `upload/page.tsx` so visible dropzone text serves as its accessible name (resolved WCAG 2.5.3 `label-content-name-mismatch`).

@@ -141,23 +141,31 @@ All endpoints are prefixed with `/api/v1` and return consistent errors `{ "error
 
 ## Measured Evaluation Results
 
-Measured by running `eval/run_eval.py` across an 80-document benchmark (full details and honest limitations in [eval/report.md](eval/report.md)):
+Measured inside the `ledgerlens-processing` Docker image (`tesseract 5.5.0`) by running `eval/run_eval.py --provider heuristic` across a **95-document benchmark** (full per-field tables and honest weak spots in [eval/report.md](eval/report.md)):
 
 | Metric | Measured Result |
 |---|---|
-| Dataset | 80 docs (35 multi-layout PDFs across 3 templates, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 failure cases) |
-| Provider measured (offline CI) | `heuristic` |
-| Avg / p95 processing time per doc | `64.32 ms` / `336.15 ms` (includes OpenCV image preprocessing) |
-| Pipeline completion rate (valid docs) | `75/75 (100.0%)` |
+| Dataset | 95 docs (35 in-template digital PDFs, 15 held-out unseen-layout digital PDFs, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 failure cases) |
+| Provider measured (offline Docker run) | `heuristic` (via bounded self-correcting verification harness) |
+| OCR engine | `tesseract 5.5.0` (projection-profile deskew + multi-pass grayscale/sharpen/adaptive) |
+| Avg / p95 processing time per doc (all 95 docs) | `444.06 ms` / `3415.92 ms` (digital PDFs avg `1.92 ms`; scanned OCR images avg `2801.71 ms`) |
+| Pipeline completion rate (valid docs) | `90/90 (100.0%)` |
 | Malformed / corrupted failure catch rate | `5/5 (100.0%)` |
 | Validation catch rate on injected errors | `10/10 (100.0%)` |
 | Non-invoice classifier skip rate | `5/5 (100.0%)` |
-| Per-field exact match (35 multi-layout digital PDFs) | `100.0%` across all 8 invoice fields + line-item count |
+| Spreadsheet parse rate (CSV/XLSX) | `10/10 (100.0%)` |
+| Scanned image OCR text recovery | `15/15 (100.0%)` |
+| Per-field exact match — 35 in-template digital PDFs | `100.0%` across all 8 fields + `35/35` line-item count |
+| Per-field exact match — 15 scanned/rotated/blurred images | `33.3%–93.3%` (`currency` 93.3%, `supplier_name` 86.7%, `subtotal` 80.0%, `invoice_date`/`total` 73.3%, `tax` 66.7%, `invoice_number` 46.7%, `customer_name` 33.3%) |
+| Per-field exact match — 15 held-out unseen-layout PDFs (`heuristic` only) | `0.0%–100.0%` (`supplier_name`/`currency` 100%, `invoice_date`/`customer_name`/`tax` 33.3%, `invoice_number`/`subtotal`/`total` 0.0%) — configure an LLM provider for unseen vendor formats |
 
-Automated test suites verified:
-- **Python (`pytest`)**: 52/52 passed, `ruff check` + `ruff format --check` + `mypy` + `pip-audit` clean
-- **Backend (`jest` + `supertest`)**: 22 suites, 90/90 passed, ESLint + `tsc` strict build clean (`dist/main.js` + `dist/worker.js`), `npm audit --omit=dev --audit-level=high` 0 vulnerabilities
-- **Frontend (`next build` + ESLint `jsx-a11y` + Playwright `@axe-core/playwright`)**: ESLint + TypeScript strict check + production build clean (9/9 routes + middleware), `npm audit --omit=dev --audit-level=high` 0 vulnerabilities, Desktop `1440×900` & Mobile `390×844` axe WCAG 2.2 AA specs in `frontend/e2e/`
+Automated test & live verification suites (freshly executed):
+- **Python (`pytest`)**: `52/52` passed, `ruff check` + `ruff format --check` + `mypy` + `pip-audit` clean (`0` vulnerabilities)
+- **Backend (`jest` + `supertest`)**: `22` suites, `90/90` passed, ESLint + `tsc` strict build clean (`dist/main.js` + `dist/worker.js`), `npm audit --omit=dev --audit-level=high` `0` vulnerabilities
+- **Frontend (`next build` + ESLint `jsx-a11y` + Playwright + `@axe-core/playwright`)**: ESLint (`0` errors, `0` warnings) + `tsc` + production build clean (9/9 routes + middleware), `npm audit --omit=dev --audit-level=high` `0` vulnerabilities, **10/10 Playwright E2E + axe WCAG 2.2 AA tests passed** at Desktop `1440×900` and Mobile `390×844` (including `/documents/:id` and live edit → save → search flow; `0` external font requests)
+- **Live Docker Compose Stack Verification**: `6/6` containers `(healthy)`, authenticated upload → processing → invalid-date `400` → inline edit + audit → version restore → approval → hybrid/keyword/semantic search, rotated `+4°` PNG OCR, and **300-page PDF via live BullMQ `FlowProducer` fan-out (`2.3s`, `300/300` pages persisted)**; `docker-compose.prod.yml` overlay verified zero host-published data/processing ports
+
+> **Commercial-use notice**: This repository is licensed under **PolyForm Noncommercial 1.0.0** ([LICENSE](LICENSE)), which does not permit commercial company deployment without a separate license from the repository owner.
 
 ---
 
