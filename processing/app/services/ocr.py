@@ -35,26 +35,82 @@ def _upscale_gray(image: Image.Image, target_min_dim: int = 2400) -> np.ndarray:
     return padded
 
 
-def _deskew_if_needed(gray: np.ndarray) -> np.ndarray:
-    thresh_inv = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
-    coords = np.column_stack(np.where(thresh_inv > 0))
-    if len(coords) > 100:
-        angle = cv2.minAreaRect(coords)[-1]
-        if angle < -45:
-            angle = -(90 + angle)
+def _rotate_gray(gray: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Rotate grayscale image counter-clockwise by angle_deg with white border fill."""
+    h, w = gray.shape[:2]
+    mat = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle_deg, 1.0)
+    return cv2.warpAffine(
+        gray,
+        mat,
+        (w, h),
+        flags=cv2.INTER_CUBIC,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=255,
+    )
+
+
+def _estimate_skew_angle(gray: np.ndarray, max_angle: float = 12.0) -> float:
+    """
+    Estimate text baseline skew via horizontal projection-profile variance maximization.
+    Unlike minAreaRect (which is biased by invoice whitespace/layout geometry and differs
+    across OpenCV versions), row-sum variance peaks sharply when text lines are horizontal.
+    Returns the counter-clockwise correction angle in degrees.
+    """
+    h, w = gray.shape[:2]
+    scale = min(1.0, 800.0 / float(max(h, w)))
+    small = (
+        cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        if scale < 1.0
+        else gray
+    )
+    _, inv = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    if int(np.count_nonzero(inv)) < 80:
+        return 0.0
+
+    sh, sw = inv.shape[:2]
+    center = (sw / 2.0, sh / 2.0)
+
+    def score_angle(deg: float) -> float:
+        if deg == 0.0:
+            rot = inv
         else:
-            angle = -angle
-        if 0.3 < abs(angle) < 15.0:
-            (hh, ww) = gray.shape[:2]
-            mat = cv2.getRotationMatrix2D((ww // 2, hh // 2), angle, 1.0)
-            return cv2.warpAffine(
-                gray,
-                mat,
-                (ww, hh),
-                flags=cv2.INTER_CUBIC,
-                borderMode=cv2.BORDER_CONSTANT,
-                borderValue=255,
-            )
+            mat = cv2.getRotationMatrix2D(center, deg, 1.0)
+            rot = cv2.warpAffine(inv, mat, (sw, sh), flags=cv2.INTER_NEAREST, borderValue=0)
+        row_sums = np.sum(rot > 0, axis=1, dtype=np.float64)
+        return float(np.var(row_sums))
+
+    base_score = score_angle(0.0)
+    # Coarse search: -max_angle to +max_angle in 1.0 deg steps
+    best_angle = 0.0
+    best_score = base_score
+    for deg_i in range(int(-max_angle), int(max_angle) + 1):
+        if deg_i == 0:
+            continue
+        sc = score_angle(float(deg_i))
+        if sc > best_score:
+            best_score = sc
+            best_angle = float(deg_i)
+
+    # Fine search around best coarse angle in 0.25 deg steps
+    for step in (-0.75, -0.5, -0.25, 0.25, 0.5, 0.75):
+        cand = best_angle + step
+        if abs(cand) > max_angle:
+            continue
+        sc = score_angle(cand)
+        if sc > best_score:
+            best_score = sc
+            best_angle = cand
+
+    # Only deskew if rotation meaningfully sharpens horizontal text line peaks (>= 8% gain)
+    if abs(best_angle) < 0.4 or best_score < base_score * 1.08:
+        return 0.0
+    return best_angle
+
+
+def _deskew_if_needed(gray: np.ndarray) -> np.ndarray:
+    angle = _estimate_skew_angle(gray, max_angle=12.0)
+    if angle != 0.0:
+        return _rotate_gray(gray, angle)
     return gray
 
 
