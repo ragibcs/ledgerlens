@@ -111,15 +111,24 @@ export function AppShell({
           </svg>
           <span className="font-display font-semibold text-xl tracking-tight">Ledgerlight</span>
         </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Sign out"
-          aria-label="Sign out"
-          className="w-10 h-10 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs cursor-pointer transition-opacity hover:opacity-90"
-        >
-          {initials}
-        </button>
+        <div className="flex items-center gap-2">
+          <div
+            aria-hidden="true"
+            className="w-8 h-8 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs shrink-0"
+          >
+            {initials}
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-btn border border-line bg-card text-xs font-medium text-ink hover:bg-chip cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
+        </div>
       </header>
 
       {/* Desktop Sidebar: 72px icon rail on Review, 232px full sidebar elsewhere */}

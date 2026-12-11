@@ -55,6 +55,7 @@ test.describe('Ledgerlight Accessibility, Self-Hosted Fonts & Smoke Flows (LL-N1
       for (const vp of VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(route);
+        await page.waitForSelector('main');
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
           .analyze();
@@ -62,6 +63,28 @@ test.describe('Ledgerlight Accessibility, Self-Hosted Fonts & Smoke Flows (LL-N1
           (v) => v.impact === 'serious' || v.impact === 'critical',
         );
         expect(blocking, `Axe violations on ${route} (${vp.name})`).toEqual([]);
+      }
+    }
+
+    // Also audit an actual Document Review route (/documents/:id) if any document exists
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/documents');
+    const firstDocLink = page.locator('main a[href^="/documents/"]').first();
+    if ((await firstDocLink.count()) > 0) {
+      const href = await firstDocLink.getAttribute('href');
+      if (href) {
+        for (const vp of VIEWPORTS) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(href);
+          await page.waitForSelector('main');
+          const results = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+          const blocking = results.violations.filter(
+            (v) => v.impact === 'serious' || v.impact === 'critical',
+          );
+          expect(blocking, `Axe violations on ${href} (${vp.name})`).toEqual([]);
+        }
       }
     }
   });

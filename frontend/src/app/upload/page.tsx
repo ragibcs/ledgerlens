@@ -252,7 +252,6 @@ function UploadPageContent() {
             <div
               role="button"
               tabIndex={0}
-              aria-label="Drop files or choose from your device"
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragActive(true);

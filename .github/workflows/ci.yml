@@ -44,7 +44,7 @@ jobs:
       - run: mypy app --ignore-missing-imports
       - run: pip-audit -r requirements.txt
       - run: pytest -v --cov=app
-      - name: Run 80-doc measured evaluation with Tesseract OCR
+      - name: Run 95-doc measured evaluation with Tesseract OCR
         working-directory: .
         run: python eval/run_eval.py
 
@@ -79,7 +79,24 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
         continue-on-error: true
-      - name: Live prod-compose smoke test with INTERNAL_API_TOKEN (LL-N01, LL-N02, LL-N23)
+      - name: Verify production Compose overlay (zero host-published data/processing ports)
+        env:
+          POSTGRES_PASSWORD: ci_pg_password_strong_12345
+          REDIS_PASSWORD: ci_redis_password_strong_12345
+          QDRANT_API_KEY: ci_qdrant_api_key_strong_12345
+          JWT_SECRET: ci_jwt_secret_must_be_at_least_32_characters_long_1234
+          SEED_ADMIN_PASSWORD: CiAdminStrongPassword123!
+          METRICS_TOKEN: ci_metrics_token_strong_12345
+          INTERNAL_API_TOKEN: ci_internal_token_strong_12345
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json | python3 -c "
+          import json, sys
+          cfg = json.load(sys.stdin)
+          for svc in ('postgres', 'redis', 'qdrant', 'processing', 'backend', 'frontend', 'worker'):
+            assert cfg['services'][svc].get('ports', []) == [], f'{svc} exposed ports in prod overlay!'
+          print('Verified zero host-published data/processing ports in prod overlay')
+          "
+      - name: Live compose smoke test (login + authenticated upload + Playwright axe)
         env:
           POSTGRES_PASSWORD: ci_pg_password_strong_12345
           REDIS_PASSWORD: ci_redis_password_strong_12345
@@ -89,14 +106,20 @@ jobs:
           METRICS_TOKEN: ci_metrics_token_strong_12345
           INTERNAL_API_TOKEN: ci_internal_token_strong_12345
           CORS_ORIGINS: http://localhost:3000
+          E2E_EMAIL: admin@ledgerlight.local
+          E2E_PASSWORD: CiAdminStrongPassword123!
         run: |
           docker compose up -d
           for i in $(seq 1 40); do
-            if curl -sf http://127.0.0.1:4000/api/v1/health/live; then break; fi
+            if curl -sf http://127.0.0.1:4000/api/v1/health/live && curl -sf http://127.0.0.1:3000/login >/dev/null; then break; fi
             sleep 2
           done
           curl -sf http://127.0.0.1:4000/api/v1/health/live
-          curl -sf -c /tmp/jar -H 'Content-Type: application/json' \
+          curl -sf -c /tmp/jar -H 'Content-Type: application/json' -H 'Origin: http://localhost:3000' \
             -d '{"email":"admin@ledgerlight.local","password":"CiAdminStrongPassword123!"}' \
             http://127.0.0.1:4000/api/v1/auth/login
+          curl -sf -b /tmp/jar -H 'Origin: http://localhost:3000' \
+            -F 'files=@eval/dataset/clean_00_INV-2100.pdf' \
+            http://127.0.0.1:4000/api/v1/documents
+          (cd frontend && npx playwright install --with-deps chromium && npx playwright test --project=desktop-1440 --project=mobile-390)
           docker compose down -v
