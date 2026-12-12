@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
+import { BlueprintPill } from '@/components/ui/GlassPrimitives';
 import { apiFetch, DocumentItem, getExportUrl } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 
@@ -216,11 +217,13 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
   const endRow = Math.min(total, page * limit);
 
   return (
-    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1260px] mx-auto space-y-5">
+    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1260px] mx-auto space-y-5 ll-fade-up">
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <div className="ll-lbl">{statusCounts.all ?? total} documents</div>
-          <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Documents</h1>
+          <BlueprintPill>{statusCounts.all ?? total} documents indexed</BlueprintPill>
+          <h1 className="font-display font-bold text-3xl md:text-4xl mt-2 text-ink">
+            Document <span className="ll-bp-gradient">Ledger</span>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <input

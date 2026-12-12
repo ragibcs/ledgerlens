@@ -20,6 +20,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { SkeletonRows } from '@/components/States';
 import { useToast } from '@/components/ToastProvider';
+import { BlueprintPill, SpotlightCard } from '@/components/ui/GlassPrimitives';
 import {
   apiFetch,
   LlmProviderId,
@@ -235,14 +236,14 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1180px] mx-auto space-y-6">
+      <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1220px] mx-auto space-y-6 ll-fade-up">
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="ll-lbl">Ledgerlens · Settings</div>
-            <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">
-              AI Providers &amp; Credentials
+            <BlueprintPill>AES-256-GCM Encrypted</BlueprintPill>
+            <h1 className="font-display font-bold text-3xl md:text-4xl mt-2 text-ink">
+              AI Providers &amp; <span className="ll-bp-gradient">Credentials</span>
             </h1>
-            <p className="text-sm text-ink2 mt-1 max-w-[660px]">
+            <p className="text-sm text-ink2 mt-1.5 max-w-[660px]">
               Manage LLM API keys, default models, fallback order, and search embeddings. Keys are encrypted at rest with AES-256-GCM and apply immediately without restarting containers.
             </p>
           </div>
@@ -397,12 +398,14 @@ export default function SettingsPage() {
                   const testRes = testResults[prov.id];
                   const isHeuristic = prov.id === 'heuristic';
                   return (
-                    <div key={prov.id} className="ll-card p-5 space-y-3.5 flex flex-col">
+                    <SpotlightCard key={prov.id} className="p-5 space-y-3.5 flex flex-col">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
-                            <KeyRound className="w-4 h-4 text-ink2 shrink-0" aria-hidden="true" />
-                            <h3 className="font-display font-semibold text-lg text-ink">{meta.name}</h3>
+                            <span className="w-7 h-7 rounded-lg ll-neo-well flex items-center justify-center text-accent-text shrink-0">
+                              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                            </span>
+                            <h3 className="font-display font-bold text-lg text-ink">{meta.name}</h3>
                           </div>
                           <p className="text-xs text-ink2 mt-0.5">{meta.description}</p>
                         </div>
@@ -521,7 +524,7 @@ export default function SettingsPage() {
                           </button>
                         )}
                       </div>
-                    </div>
+                    </SpotlightCard>
                   );
                 })}
               </div>

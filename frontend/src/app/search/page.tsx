@@ -7,6 +7,7 @@ import { AlertCircle, Loader2, RefreshCw, Search as SearchIcon, X } from 'lucide
 import { AppShell } from '@/components/AppShell';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
+import { BlueprintPill } from '@/components/ui/GlassPrimitives';
 import { apiFetch } from '@/lib/api';
 import { SEARCH_MODE_DESCRIPTIONS } from '@/lib/format';
 import { formatMoney } from '@/lib/money';
@@ -170,10 +171,12 @@ function SearchPageContent() {
   };
 
   return (
-    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1100px] mx-auto space-y-5">
+    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1140px] mx-auto space-y-6 ll-fade-up">
       <header>
-        <div className="ll-lbl">Find anything you have read</div>
-        <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Search</h1>
+        <BlueprintPill>Hybrid Keyword + Vector Search</BlueprintPill>
+        <h1 className="font-display font-bold text-3xl md:text-4xl mt-2 text-ink">
+          Search <span className="ll-bp-gradient">every invoice &amp; line item</span>
+        </h1>
       </header>
 
       {degraded.includes('semantic') && (
@@ -188,7 +191,7 @@ function SearchPageContent() {
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1 h-14 rounded-2xl border-2 border-lineStrong focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15 bg-card shadow-card flex items-center px-4 gap-3 transition-all">
+          <div className="relative flex-1 h-14 rounded-2xl ll-card-solid border border-lineStrong focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/20 flex items-center px-4 gap-3 transition-all">
             <SearchIcon className="w-5 h-5 text-accent-text shrink-0" aria-hidden="true" />
             <input
               type="search"
@@ -202,7 +205,7 @@ function SearchPageContent() {
 
           {/* Segmented Mode Control (Keyword | Meaning | Both) */}
           <div
-            className="inline-flex h-14 rounded-btn bg-chip border border-line p-1 gap-1 self-start"
+            className="inline-flex h-14 rounded-2xl ll-neo-well p-1.5 gap-1 self-start"
             role="group"
             aria-label="Search mode"
           >

@@ -232,13 +232,14 @@ export function OnboardingModal({
       className="fixed inset-0 z-50 bg-scrim/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       role="presentation"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="onboarding-title"
-        aria-describedby="onboarding-desc"
-        className="ll-card w-full max-w-[660px] p-6 md:p-7 space-y-5 shadow-2xl my-auto"
-      >
+      <div className="ll-beam-ring rounded-[20px] p-[1.5px] w-full max-w-[668px] shadow-2xl my-auto ll-fade-up">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="onboarding-title"
+          aria-describedby="onboarding-desc"
+          className="relative z-[1] ll-card-solid border-0 shadow-none p-6 md:p-7 space-y-5"
+        >
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent-soft text-accent-text text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -402,6 +403,7 @@ export function OnboardingModal({
               {saving ? 'Saving…' : 'Save & enter workspace'}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>

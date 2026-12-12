@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SkeletonKpiGrid, SkeletonRows } from '@/components/States';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
+import { BlueprintPill, NumberTicker, SpotlightCard } from '@/components/ui/GlassPrimitives';
 import { apiFetch, getFileUrl } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/format';
 
@@ -128,12 +129,12 @@ function JobsPageContent() {
   };
 
   return (
-    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1220px] mx-auto space-y-6">
+    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1260px] mx-auto space-y-6 ll-fade-up">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="ll-lbl">Background workers</div>
-          <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">
-            Processing history &amp; jobs
+          <BlueprintPill pulse={Number(stats.active ?? 0) > 0}>Background Workers</BlueprintPill>
+          <h1 className="font-display font-bold text-3xl md:text-4xl mt-2 text-ink">
+            Processing history &amp; <span className="ll-bp-gradient">live jobs</span>
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -185,17 +186,17 @@ function JobsPageContent() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
-              { label: 'Active now', value: stats.active ?? 0 },
-              { label: 'Waiting', value: stats.waiting ?? 0 },
-              { label: 'Completed (queue)', value: stats.completed ?? 0 },
-              { label: 'Failed (queue)', value: stats.failed ?? 0 },
+              { label: 'Active now', value: Number(stats.active ?? 0), accent: 'text-accent-text' },
+              { label: 'Waiting', value: Number(stats.waiting ?? 0), accent: 'text-ink' },
+              { label: 'Completed (queue)', value: Number(stats.completed ?? 0), accent: 'text-ok' },
+              { label: 'Failed (queue)', value: Number(stats.failed ?? 0), accent: 'text-er' },
             ].map((k) => (
-              <div key={k.label} className="ll-card p-4">
+              <SpotlightCard key={k.label} className="p-5">
                 <div className="ll-lbl">{k.label}</div>
-                <div className="font-display ll-num font-bold text-2xl mt-1 text-ink">
-                  {String(k.value)}
+                <div className={`font-display font-bold text-3xl mt-2 ${k.accent}`}>
+                  <NumberTicker value={k.value} />
                 </div>
-              </div>
+              </SpotlightCard>
             ))}
           </div>
         )}
