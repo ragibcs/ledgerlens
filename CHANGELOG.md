@@ -6,7 +6,7 @@
 - **First-Time Welcome Setup Wizard**: Prompts new workspaces on first open to pick their extraction provider and enter credentials (or skip into offline mode), editable anytime in `/settings`.
 - **Documents Export & Bulk Approve**: One-click CSV/JSON export of approved invoices and guarded bulk-approval of clean completed invoices directly in `/documents`.
 - **Cross-Document Mismatch Comparison Card**: Side-by-side peer comparison and navigation link inside Validation Issues for `CROSS_DOC_MISMATCH`.
-- **Rebranded to Ledgerlens** with refined Light & Dark editorial color palettes (WCAG 2.2 AA verified in both themes) and a direct **Star on GitHub** link (`https://github.com/ragibcs/ledgerlenslens`).
+- **Rebranded to Ledgerlens** with a modern Indigo-Slate Light & Dark fintech design system, global top route-progress bar, CSS shimmer loading skeletons, inline spinners, and a direct **Star on GitHub** link (`https://github.com/ragibcs/ledgerlens`).
 
 ## [3.4.0] - 2026-12-13
 ### Changed

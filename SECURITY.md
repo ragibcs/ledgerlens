@@ -12,7 +12,7 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately to the maintainer at **hasan2305101775@diu.edu.bd** or via [GitHub Security Advisories](https://github.com/ragibcs/ledgerlenslens/security). Include reproduction steps, affected component (`backend`, `processing`, or `frontend`), and impact.
+Please report security issues privately to the maintainer at **hasan2305101775@diu.edu.bd** or via [GitHub Security Advisories](https://github.com/ragibcs/ledgerlens/security). Include reproduction steps, affected component (`backend`, `processing`, or `frontend`), and impact.
 
 ## License Notice
 

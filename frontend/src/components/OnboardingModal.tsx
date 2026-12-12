@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, PlugZap, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, PlugZap, Sparkles, XCircle } from 'lucide-react';
 import {
   apiFetch,
   LlmProviderId,
@@ -240,11 +240,11 @@ export function OnboardingModal({
         className="ll-card w-full max-w-[660px] p-6 md:p-7 space-y-5 shadow-2xl my-auto"
       >
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-highlighter/25 text-ink text-xs font-semibold">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent-soft text-accent-text text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             Welcome to Ledgerlens
           </div>
-          <h2 id="onboarding-title" className="font-display font-semibold text-2xl md:text-3xl text-ink">
+          <h2 id="onboarding-title" className="font-display font-bold text-2xl md:text-3xl text-ink">
             Choose how you want to extract invoices
           </h2>
           <p id="onboarding-desc" className="text-sm text-ink2 leading-relaxed">
@@ -262,10 +262,10 @@ export function OnboardingModal({
                 role="radio"
                 aria-checked={active}
                 onClick={() => handleSelectProvider(opt.id)}
-                className={`text-left p-3.5 rounded-[14px] border transition-all cursor-pointer ${
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
                   active
-                    ? 'border-ink bg-highlighter/20 ring-2 ring-ink/15'
-                    : 'border-line bg-field hover:border-lineStrong'
+                    ? 'border-accent bg-accent-soft/75 ring-2 ring-accent/20'
+                    : 'border-line bg-field hover:border-accent/40'
                 }`}
               >
                 <div className="text-sm font-semibold text-ink">{opt.name}</div>
@@ -335,7 +335,11 @@ export function OnboardingModal({
                 onClick={handleTest}
                 className="ll-btn h-9 px-3.5 text-xs"
               >
-                <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
+                {testing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
                 {testing ? 'Testing…' : 'Test connection'}
               </button>
               {testResult && (
@@ -394,6 +398,7 @@ export function OnboardingModal({
               onClick={handleSave}
               className="ll-btn ll-btn-primary h-10 text-xs"
             >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
               {saving ? 'Saving…' : 'Save & enter workspace'}
             </button>
           </div>

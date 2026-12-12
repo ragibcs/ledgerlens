@@ -6,6 +6,7 @@ import {
   ArrowUp,
   CheckCircle2,
   KeyRound,
+  Loader2,
   PlugZap,
   RefreshCw,
   Save,
@@ -265,7 +266,11 @@ export default function SettingsPage() {
               onClick={() => void handleSave()}
               className="ll-btn ll-btn-primary h-10 text-xs"
             >
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              {saving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               {saving ? 'Saving…' : 'Save settings'}
             </button>
           </div>
@@ -498,7 +503,11 @@ export default function SettingsPage() {
                           onClick={() => void handleTestProvider(prov.id)}
                           className="ll-btn h-9 px-3 text-xs"
                         >
-                          <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
+                          {testingId === prov.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
                           {testingId === prov.id ? 'Testing…' : 'Test connection'}
                         </button>
                         {prov.source === 'ui' && (
