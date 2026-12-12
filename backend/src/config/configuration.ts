@@ -18,6 +18,8 @@ export interface AppConfig {
   llmRateLimitPerMin: number;
   largePdfPageThreshold: number;
   metricsToken?: string;
+  authMode: 'optional' | 'required';
+  authSecret?: string;
 }
 
 export default (): AppConfig => {
@@ -47,5 +49,10 @@ export default (): AppConfig => {
     llmRateLimitPerMin: parseInt(process.env.LLM_RATE_LIMIT_PER_MIN || '30', 10),
     largePdfPageThreshold: parseInt(process.env.LARGE_PDF_PAGE_THRESHOLD || '20', 10),
     metricsToken: process.env.METRICS_TOKEN || undefined,
+    authMode:
+      (process.env.AUTH_MODE || 'optional').trim().toLowerCase() === 'required'
+        ? 'required'
+        : 'optional',
+    authSecret: process.env.AUTH_SECRET || undefined,
   };
 };

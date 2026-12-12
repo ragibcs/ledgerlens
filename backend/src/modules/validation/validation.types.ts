@@ -38,13 +38,26 @@ export interface LineItemInput {
 export interface ExtractionInput {
   invoice_number: ExtractedFieldInput;
   invoice_date: ExtractedFieldInput;
+  due_date?: ExtractedFieldInput;
   supplier_name: ExtractedFieldInput;
+  supplier_address?: ExtractedFieldInput;
   customer_name: ExtractedFieldInput;
+  customer_address?: ExtractedFieldInput;
   subtotal: ExtractedFieldInput;
+  discount?: ExtractedFieldInput;
   tax: ExtractedFieldInput;
   total: ExtractedFieldInput;
   currency: ExtractedFieldInput;
+  payment_info?: ExtractedFieldInput;
   line_items: LineItemInput[];
+}
+
+export interface CrossDocFieldDiff {
+  field: string;
+  original_value: string | null;
+  compared_value: string | null;
+  difference: string | null;
+  explanation: string;
 }
 
 export interface CrossDocReference {
@@ -52,7 +65,15 @@ export interface CrossDocReference {
   filename: string;
   invoiceNo: string;
   supplier: string | null;
+  invoiceDate?: string | null;
+  currency?: string | null;
+  subtotal?: string | null;
+  tax?: string | null;
   total: string | null;
+  lineItemCount?: number | null;
+  lineItemSum?: string | null;
+  pageNo?: number | null;
+  reviewStatus?: string | null;
   sourceType: string;
 }
 

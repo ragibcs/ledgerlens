@@ -319,64 +319,122 @@ export class DocumentsService {
   }
 
   async getDashboardSummary() {
-    const [counts, pipelineRes, activityRes, recent, needsReviewList, queue] = await Promise.all([
-      this.db.query<{
-        total: string;
-        processed: string;
-        needs_review: string;
-        failed: string;
-        queued: string;
-        avg_ms: string | null;
-        p95_ms: string | null;
-      }>(
-        `SELECT
-           COUNT(*)::text AS total,
-           COUNT(*) FILTER (WHERE status IN ('completed', 'approved'))::text AS processed,
-           COUNT(*) FILTER (WHERE status = 'needs_review')::text AS needs_review,
-           COUNT(*) FILTER (WHERE status = 'failed')::text AS failed,
-           COUNT(*) FILTER (WHERE status IN ('queued', 'processing'))::text AS queued,
-           ROUND(AVG(processing_ms))::text AS avg_ms,
-           ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY processing_ms))::text AS p95_ms
-         FROM documents`,
-      ),
-      this.db.query<{
-        ingest: string;
-        read: string;
-        extract: string;
-        validate: string;
-        indexed: string;
-        index_failed: string;
-      }>(
-        `SELECT
-           COUNT(*) FILTER (WHERE status = 'queued')::text AS ingest,
-           COUNT(*) FILTER (WHERE status = 'processing' AND page_count = 0)::text AS read,
-           COUNT(*) FILTER (WHERE status = 'processing' AND page_count > 0)::text AS extract,
-           COUNT(*) FILTER (WHERE status = 'needs_review')::text AS validate,
-           COUNT(*) FILTER (WHERE index_status = 'indexed')::text AS indexed,
-           COUNT(*) FILTER (WHERE index_status = 'failed')::text AS index_failed
-         FROM documents`,
-      ),
-      this.db.query(
-        `SELECT pe.id, pe.document_id, d.filename, pe.stage, pe.status, pe.duration_ms, pe.error, pe.created_at
-         FROM processing_events pe
-         JOIN documents d ON d.id = pe.document_id
-         ORDER BY pe.created_at DESC
-         LIMIT 8`,
-      ),
-      this.listDocuments({ page: 1, limit: 8 }),
-      this.listDocuments({ status: 'needs_review', page: 1, limit: 6 }),
-      this.jobsService.getQueueStats(),
+    const [counts, pipelineRes, activityRes, recent, needsReviewList, queue, analyticsRes, discrepancyRes] =
+      await Promise.all([
+        this.db.query<{
+          total: string;
+          processed: string;
+          approved: string;
+          needs_review: string;
+          failed: string;
+          queued: string;
+          avg_ms: string | null;
+          p95_ms: string | null;
+        }>(
+          `SELECT
+             COUNT(*)::text AS total,
+             COUNT(*) FILTER (WHERE status IN ('completed', 'approved'))::text AS processed,
+             COUNT(*) FILTER (WHERE status = 'approved')::text AS approved,
+             COUNT(*) FILTER (WHERE status = 'needs_review')::text AS needs_review,
+             COUNT(*) FILTER (WHERE status = 'failed')::text AS failed,
+             COUNT(*) FILTER (WHERE status IN ('queued', 'processing'))::text AS queued,
+             ROUND(AVG(processing_ms))::text AS avg_ms,
+             ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY processing_ms))::text AS p95_ms
+           FROM documents`,
+        ),
+        this.db.query<{
+          ingest: string;
+          read: string;
+          extract: string;
+          validate: string;
+          indexed: string;
+          index_failed: string;
+        }>(
+          `SELECT
+             COUNT(*) FILTER (WHERE status = 'queued')::text AS ingest,
+             COUNT(*) FILTER (WHERE status = 'processing' AND page_count = 0)::text AS read,
+             COUNT(*) FILTER (WHERE status = 'processing' AND page_count > 0)::text AS extract,
+             COUNT(*) FILTER (WHERE status = 'needs_review')::text AS validate,
+             COUNT(*) FILTER (WHERE index_status = 'indexed')::text AS indexed,
+             COUNT(*) FILTER (WHERE index_status = 'failed')::text AS index_failed
+           FROM documents`,
+        ),
+        this.db.query(
+          `SELECT pe.id, pe.document_id, d.filename, pe.stage, pe.status, pe.duration_ms, pe.error, pe.created_at
+           FROM processing_events pe
+           JOIN documents d ON d.id = pe.document_id
+           ORDER BY pe.created_at DESC
+           LIMIT 8`,
+        ),
+        this.listDocuments({ page: 1, limit: 8 }),
+        this.listDocuments({ status: 'needs_review', page: 1, limit: 6 }),
+        this.jobsService.getQueueStats(),
+        this.db
+          .query<{ avg_conf: string | null; clean_count: string; reviewed_count: string }>(
+            `SELECT
+               ROUND(AVG(overall_confidence)::numeric, 4)::text AS avg_conf,
+               COUNT(*) FILTER (WHERE needs_review = FALSE)::text AS clean_count,
+               COUNT(*)::text AS reviewed_count
+             FROM extractions
+             WHERE is_current = TRUE`,
+          )
+          .catch(() => ({ rows: [] as Array<{ avg_conf: string | null; clean_count: string; reviewed_count: string }> })),
+        this.db
+          .query<{ code: string; count: string }>(
+            `SELECT vi.code, COUNT(*)::text AS count
+             FROM validation_issues vi
+             JOIN extractions e ON e.id = vi.extraction_id
+             WHERE e.is_current = TRUE AND vi.resolved = FALSE
+             GROUP BY vi.code
+             ORDER BY COUNT(*) DESC
+             LIMIT 8`,
+          )
+          .catch(() => ({ rows: [] as Array<{ code: string; count: string }> })),
+      ]);
+
+    const breakdown = (discrepancyRes.rows || []).map((r) => ({
+      code: r.code,
+      count: Number(r.count || 0),
+    }));
+    const financialCodes = new Set([
+      'TOTAL_MISMATCH',
+      'SUBTOTAL_MISMATCH',
+      'LINE_TOTAL_MISMATCH',
+      'CROSS_DOC_MISMATCH',
     ]);
+    const duplicateCodes = new Set(['DUPLICATE_INVOICE', 'DUPLICATE_FILE']);
+    const discrepancyCount = breakdown
+      .filter((b) => financialCodes.has(b.code))
+      .reduce((acc, b) => acc + b.count, 0);
+    const duplicateCount = breakdown
+      .filter((b) => duplicateCodes.has(b.code))
+      .reduce((acc, b) => acc + b.count, 0);
 
     return {
       counts: {
         total: Number(counts.rows[0]?.total || 0),
         processed: Number(counts.rows[0]?.processed || 0),
+        approved: Number(counts.rows[0]?.approved || 0),
         needsReview: Number(counts.rows[0]?.needs_review || 0),
         failed: Number(counts.rows[0]?.failed || 0),
         queued: Number(counts.rows[0]?.queued || 0),
         avgProcessingMs: counts.rows[0]?.avg_ms ? Number(counts.rows[0].avg_ms) : 0,
         p95ProcessingMs: counts.rows[0]?.p95_ms ? Number(counts.rows[0].p95_ms) : 0,
+      },
+      analytics: {
+        avgConfidence: analyticsRes.rows[0]?.avg_conf ? Number(analyticsRes.rows[0].avg_conf) : 0,
+        cleanRate:
+          Number(analyticsRes.rows[0]?.reviewed_count || 0) > 0
+            ? Number(
+                (
+                  Number(analyticsRes.rows[0]?.clean_count || 0) /
+                  Number(analyticsRes.rows[0]?.reviewed_count || 1)
+                ).toFixed(4),
+              )
+            : 0,
+        discrepancyCount,
+        duplicateCount,
+        issueBreakdown: breakdown,
       },
       pipeline: {
         ingest: Number(pipelineRes.rows[0]?.ingest || 0),

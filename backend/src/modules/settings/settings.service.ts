@@ -44,7 +44,7 @@ const DEFAULT_MODELS: Record<LlmProviderId, string> = {
   gemini: 'gemini-2.5-flash',
   groq: 'llama-3.3-70b-versatile',
   openai_compatible: 'qwen2.5:14b',
-  heuristic: 'ledgerlens-heuristic-v1',
+  heuristic: 'ledgerlens-heuristic-v2',
 };
 
 interface StoredProviderEntry {
@@ -58,6 +58,9 @@ interface StoredLlmSettings {
   fallbackOrder: LlmProviderId[];
   embeddingProvider: EmbeddingProviderSetting;
   onboardingCompleted: boolean;
+  ocrLanguage?: string;
+  validationTolerance?: string;
+  lowConfidenceThreshold?: number;
   providers: Partial<Record<LlmProviderId, StoredProviderEntry>>;
 }
 
@@ -75,6 +78,9 @@ export interface PublicLlmSettings {
   fallbackOrder: LlmProviderId[];
   embeddingProvider: EmbeddingProviderSetting;
   onboardingCompleted: boolean;
+  ocrLanguage: string;
+  validationTolerance: string;
+  lowConfidenceThreshold: number;
   providers: PublicProviderStatus[];
   updatedAt: string | null;
 }
@@ -84,6 +90,9 @@ export interface UpdateLlmSettingsInput {
   fallbackOrder?: string[];
   embeddingProvider?: string;
   onboardingCompleted?: boolean;
+  ocrLanguage?: string;
+  validationTolerance?: string;
+  lowConfidenceThreshold?: number;
   providers?: Record<
     string,
     {
@@ -160,6 +169,17 @@ export class SettingsService {
             ? parsed.embeddingProvider
             : 'local_hash',
         onboardingCompleted: Boolean(parsed.onboardingCompleted),
+        ocrLanguage: typeof parsed.ocrLanguage === 'string' && parsed.ocrLanguage.trim() ? parsed.ocrLanguage.trim() : 'eng',
+        validationTolerance:
+          typeof parsed.validationTolerance === 'string' && /^\d+(?:\.\d{1,4})?$/.test(parsed.validationTolerance.trim())
+            ? parsed.validationTolerance.trim()
+            : '0.01',
+        lowConfidenceThreshold:
+          typeof parsed.lowConfidenceThreshold === 'number' &&
+          parsed.lowConfidenceThreshold >= 0.3 &&
+          parsed.lowConfidenceThreshold <= 0.99
+            ? parsed.lowConfidenceThreshold
+            : 0.75,
         providers: parsed.providers || {},
       };
       this.cached = {
@@ -247,6 +267,9 @@ export class SettingsService {
       fallbackOrder: data.fallbackOrder,
       embeddingProvider: data.embeddingProvider,
       onboardingCompleted: data.onboardingCompleted,
+      ocrLanguage: data.ocrLanguage || 'eng',
+      validationTolerance: data.validationTolerance || '0.01',
+      lowConfidenceThreshold: data.lowConfidenceThreshold ?? 0.75,
       providers,
       updatedAt,
     };
@@ -259,6 +282,9 @@ export class SettingsService {
       fallbackOrder: [...data.fallbackOrder],
       embeddingProvider: data.embeddingProvider,
       onboardingCompleted: data.onboardingCompleted,
+      ocrLanguage: data.ocrLanguage || 'eng',
+      validationTolerance: data.validationTolerance || '0.01',
+      lowConfidenceThreshold: data.lowConfidenceThreshold ?? 0.75,
       providers: { ...data.providers },
     };
 
@@ -296,6 +322,27 @@ export class SettingsService {
 
     if (typeof input.onboardingCompleted === 'boolean') {
       next.onboardingCompleted = input.onboardingCompleted;
+    }
+
+    if (typeof input.ocrLanguage === 'string' && input.ocrLanguage.trim()) {
+      if (!/^[a-z0-9_+]{2,32}$/i.test(input.ocrLanguage.trim())) {
+        throw new BadRequestException('ocrLanguage must be a valid Tesseract language pack string (e.g. eng, eng+ben)');
+      }
+      next.ocrLanguage = input.ocrLanguage.trim();
+    }
+
+    if (typeof input.validationTolerance === 'string' && input.validationTolerance.trim()) {
+      if (!/^\d{1,4}(?:\.\d{1,4})?$/.test(input.validationTolerance.trim())) {
+        throw new BadRequestException('validationTolerance must be a non-negative decimal (e.g. 0.01)');
+      }
+      next.validationTolerance = input.validationTolerance.trim();
+    }
+
+    if (typeof input.lowConfidenceThreshold === 'number') {
+      if (input.lowConfidenceThreshold < 0.3 || input.lowConfidenceThreshold > 0.99) {
+        throw new BadRequestException('lowConfidenceThreshold must be between 0.30 and 0.99');
+      }
+      next.lowConfidenceThreshold = Number(input.lowConfidenceThreshold.toFixed(2));
     }
 
     if (input.providers && typeof input.providers === 'object') {

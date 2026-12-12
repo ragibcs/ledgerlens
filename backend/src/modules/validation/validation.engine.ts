@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  CrossDocFieldDiff,
   ExtractionInput,
   ValidationContext,
   ValidationIssueItem,
@@ -135,6 +136,35 @@ export function runValidationEngine(
     });
   }
 
+  // 2b. Due date format & ordering relative to invoice_date (INVALID_DATE)
+  if (extraction.due_date?.value) {
+    if (!isValidIsoDate(extraction.due_date.value)) {
+      issues.push({
+        code: 'INVALID_DATE',
+        severity: 'warning',
+        field: 'due_date',
+        message: `Due date '${extraction.due_date.value}' is not a valid calendar date.`,
+        details: { value: extraction.due_date.value },
+      });
+    } else if (
+      extraction.invoice_date?.value &&
+      isValidIsoDate(extraction.invoice_date.value) &&
+      extraction.due_date.value < extraction.invoice_date.value
+    ) {
+      issues.push({
+        code: 'INVALID_DATE',
+        severity: 'warning',
+        field: 'due_date',
+        message: `Due date (${extraction.due_date.value}) is earlier than invoice date (${extraction.invoice_date.value}).`,
+        details: {
+          due_date: extraction.due_date.value,
+          invoice_date: extraction.invoice_date.value,
+          reason: 'due_before_invoice',
+        },
+      });
+    }
+  }
+
   // 3. Currency ISO 4217 (INVALID_CURRENCY)
   if (
     extraction.currency?.value &&
@@ -151,11 +181,13 @@ export function runValidationEngine(
 
   // 4. Strict numeric parsing & non-negative total unless credit_note (INVALID_NUMBER)
   const subtotalDec = parseDecimalStrict(extraction.subtotal?.value);
+  const discountDec = parseDecimalStrict(extraction.discount?.value);
   const taxDec = parseDecimalStrict(extraction.tax?.value);
   const totalDec = parseDecimalStrict(extraction.total?.value);
 
   for (const [name, raw, parsed] of [
     ['subtotal', extraction.subtotal?.value, subtotalDec],
+    ['discount', extraction.discount?.value, discountDec],
     ['tax', extraction.tax?.value, taxDec],
     ['total', extraction.total?.value, totalDec],
   ] as const) {
@@ -168,6 +200,16 @@ export function runValidationEngine(
         details: { value: raw },
       });
     }
+  }
+
+  if (discountDec !== null && discountDec.isNegative()) {
+    issues.push({
+      code: 'INVALID_NUMBER',
+      severity: 'error',
+      field: 'discount',
+      message: `Discount cannot be negative (${discountDec.toFixed(2)}).`,
+      details: { value: discountDec.toFixed(4) },
+    });
   }
 
   if (totalDec !== null && totalDec.isNegative() && !isCreditNote) {
@@ -232,21 +274,26 @@ export function runValidationEngine(
     }
   }
 
-  // 7. Total arithmetic: subtotal + tax = total, OR fallback sum(lines) + tax = total when subtotal is missing
+  // 7. Total arithmetic: subtotal - discount + tax = total (fallback to sum(lines) when subtotal missing)
   const effectiveBase = subtotalDec ?? (validLineAmounts > 0 ? lineSum : null);
   if (effectiveBase !== null && totalDec !== null) {
+    const effectiveDiscount = discountDec ?? new Decimal(0);
     const effectiveTax = taxDec ?? new Decimal(0);
-    const expectedTotal = effectiveBase.plus(effectiveTax);
+    const expectedTotal = effectiveBase.minus(effectiveDiscount).plus(effectiveTax);
     const diff = expectedTotal.minus(totalDec).abs();
     if (diff.gt(tolerance)) {
+      const formula = effectiveDiscount.isZero()
+        ? `${subtotalDec ? 'Subtotal' : 'Sum of lines'} (${effectiveBase.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}`
+        : `${subtotalDec ? 'Subtotal' : 'Sum of lines'} (${effectiveBase.toFixed(2)}) - discount (${effectiveDiscount.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}`;
       issues.push({
         code: 'TOTAL_MISMATCH',
         severity: 'error',
         field: 'total',
-        message: `${subtotalDec ? 'Subtotal' : 'Sum of lines'} (${effectiveBase.toFixed(2)}) + tax (${effectiveTax.toFixed(2)}) = ${expectedTotal.toFixed(2)}, but total is ${totalDec.toFixed(2)} (off by ${diff.toFixed(2)}).`,
+        message: `${formula}, but total is ${totalDec.toFixed(2)} (off by ${diff.toFixed(2)}).`,
         details: {
           expected_total: expectedTotal.toFixed(4),
           actual_total: totalDec.toFixed(4),
+          discount: effectiveDiscount.toFixed(4),
           difference: diff.toFixed(4),
         },
       });
@@ -275,29 +322,115 @@ export function runValidationEngine(
     });
   }
 
-  // 10. Cross-document verification (CROSS_DOC_MISMATCH)
+  // 10. Advanced Cross-Document Verification (PDF↔PDF and PDF↔Excel/CSV across 7 fields)
   if (ctx.crossDocMatches && ctx.crossDocMatches.length > 0) {
-    for (const ref of ctx.crossDocMatches) {
-      const refTotal = parseDecimalStrict(ref.total);
-      const totalConflict =
-        refTotal !== null && totalDec !== null && refTotal.minus(totalDec).abs().gt(tolerance);
-      const supplierConflict =
-        Boolean(ref.supplier && extraction.supplier_name?.value) &&
-        ref.supplier!.trim().toLowerCase() !== extraction.supplier_name.value!.trim().toLowerCase();
+    const normStr = (v?: string | null) =>
+      (v || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
 
-      if (totalConflict || supplierConflict) {
+    for (const ref of ctx.crossDocMatches) {
+      // Never compare unrelated documents whose invoice numbers do not match
+      if (
+        extraction.invoice_number?.value &&
+        ref.invoiceNo &&
+        normStr(extraction.invoice_number.value) !== normStr(ref.invoiceNo)
+      ) {
+        continue;
+      }
+
+      const mismatches: CrossDocFieldDiff[] = [];
+
+      if (ref.supplier && extraction.supplier_name?.value && normStr(ref.supplier) !== normStr(extraction.supplier_name.value)) {
+        mismatches.push({
+          field: 'supplier_name',
+          original_value: extraction.supplier_name.value,
+          compared_value: ref.supplier,
+          difference: null,
+          explanation: `Supplier '${extraction.supplier_name.value}' differs from '${ref.supplier}' in ${ref.filename}.`,
+        });
+      }
+
+      if (ref.invoiceDate && extraction.invoice_date?.value && ref.invoiceDate !== extraction.invoice_date.value) {
+        mismatches.push({
+          field: 'invoice_date',
+          original_value: extraction.invoice_date.value,
+          compared_value: ref.invoiceDate,
+          difference: null,
+          explanation: `Invoice date ${extraction.invoice_date.value} differs from ${ref.invoiceDate} in ${ref.filename}.`,
+        });
+      }
+
+      if (
+        ref.currency &&
+        extraction.currency?.value &&
+        ref.currency.trim().toUpperCase() !== extraction.currency.value.trim().toUpperCase()
+      ) {
+        mismatches.push({
+          field: 'currency',
+          original_value: extraction.currency.value.trim().toUpperCase(),
+          compared_value: ref.currency.trim().toUpperCase(),
+          difference: null,
+          explanation: `Currency ${extraction.currency.value} differs from ${ref.currency} in ${ref.filename}.`,
+        });
+      }
+
+      const compareDec = (fieldName: string, label: string, actual: Decimal | null, peerRaw?: string | null) => {
+        const peer = parseDecimalStrict(peerRaw);
+        if (actual !== null && peer !== null) {
+          const d = actual.minus(peer).abs();
+          if (d.gt(tolerance)) {
+            mismatches.push({
+              field: fieldName,
+              original_value: actual.toFixed(4),
+              compared_value: peer.toFixed(4),
+              difference: actual.minus(peer).toFixed(4),
+              explanation: `${label} ${actual.toFixed(2)} differs from ${peer.toFixed(2)} in ${ref.filename} (diff ${d.toFixed(2)}).`,
+            });
+          }
+        }
+      };
+
+      compareDec('subtotal', 'Subtotal', subtotalDec, ref.subtotal);
+      compareDec('tax', 'Tax', taxDec, ref.tax);
+      compareDec('total', 'Total', totalDec, ref.total);
+
+      if (
+        typeof ref.lineItemCount === 'number' &&
+        ref.lineItemCount > 0 &&
+        (extraction.line_items?.length ?? 0) > 0 &&
+        ref.lineItemCount !== extraction.line_items.length
+      ) {
+        mismatches.push({
+          field: 'line_items',
+          original_value: `${extraction.line_items.length} line item(s)`,
+          compared_value: `${ref.lineItemCount} line item(s)`,
+          difference: String(extraction.line_items.length - ref.lineItemCount),
+          explanation: `Line item count (${extraction.line_items.length}) differs from ${ref.filename} (${ref.lineItemCount}).`,
+        });
+      }
+
+      if (mismatches.length > 0) {
+        const primaryField = mismatches.some((m) => m.field === 'total')
+          ? 'total'
+          : mismatches[0].field;
         issues.push({
           code: 'CROSS_DOC_MISMATCH',
           severity: 'error',
-          field: totalConflict ? 'total' : 'supplier_name',
-          message: `Cross-document conflict with ${ref.filename} (${ref.sourceType}) for invoice ${ref.invoiceNo}.`,
+          field: primaryField,
+          message: `Cross-document conflict with ${ref.filename} (${ref.sourceType}) for invoice ${ref.invoiceNo}: ${mismatches.map((m) => m.field).join(', ')}.`,
           details: {
             reference_document_id: ref.documentId,
             reference_filename: ref.filename,
+            reference_source_type: ref.sourceType,
+            reference_page_no: ref.pageNo ?? 1,
+            reference_review_status: ref.reviewStatus ?? null,
             reference_total: ref.total,
             reference_supplier: ref.supplier,
             actual_total: totalDec?.toFixed(4) ?? null,
             actual_supplier: extraction.supplier_name?.value ?? null,
+            mismatches,
           },
         });
       }

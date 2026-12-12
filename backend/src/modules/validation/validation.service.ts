@@ -46,7 +46,7 @@ export class ValidationService {
       duplicateInvoiceIds = dupInv.rows.map((r) => r.id);
     }
 
-    // 3. Cross-doc verification (only against current extractions of non-rejected peer documents)
+    // 3. Cross-doc verification (compare across 7 dimensions against current extractions of non-rejected peer documents)
     const crossDocMatches: CrossDocReference[] = [];
     if (extraction.invoice_number?.value) {
       const peers = await this.db.query<{
@@ -54,10 +54,22 @@ export class ValidationService {
         filename: string;
         invoice_no: string;
         supplier: string | null;
+        invoice_date: string | null;
+        currency: string | null;
+        subtotal: string | null;
+        tax: string | null;
         total: string | null;
+        line_item_count: number;
+        line_item_sum: string | null;
         source_type: string;
+        review_status: string;
       }>(
-        `SELECT e.document_id, d.filename, e.invoice_no, e.supplier, e.total::text AS total, d.source_type
+        `SELECT e.document_id, d.filename, e.invoice_no, e.supplier,
+                to_char(e.invoice_date, 'YYYY-MM-DD') AS invoice_date,
+                e.currency, e.subtotal::text AS subtotal, e.tax::text AS tax, e.total::text AS total,
+                (SELECT COUNT(*)::int FROM line_items li WHERE li.extraction_id = e.id) AS line_item_count,
+                (SELECT SUM(li.amount)::text FROM line_items li WHERE li.extraction_id = e.id) AS line_item_sum,
+                d.source_type, d.status AS review_status
          FROM extractions e
          JOIN documents d ON d.id = e.document_id
          WHERE e.document_id <> $1
@@ -73,7 +85,15 @@ export class ValidationService {
           filename: row.filename,
           invoiceNo: row.invoice_no,
           supplier: row.supplier,
+          invoiceDate: row.invoice_date,
+          currency: row.currency,
+          subtotal: row.subtotal,
+          tax: row.tax,
           total: row.total,
+          lineItemCount: row.line_item_count,
+          lineItemSum: row.line_item_sum,
+          pageNo: 1,
+          reviewStatus: row.review_status,
           sourceType: row.source_type,
         });
       }

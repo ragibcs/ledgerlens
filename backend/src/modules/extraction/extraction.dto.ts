@@ -78,6 +78,12 @@ export class PatchExtractionDto {
   @IsValidCalendarDate()
   invoice_date?: string | null;
 
+  @ApiPropertyOptional({ example: '2026-12-14' })
+  @IsOptional()
+  @IsString()
+  @IsValidCalendarDate({ message: 'due_date must be a valid ISO calendar date (YYYY-MM-DD)' })
+  due_date?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -88,13 +94,31 @@ export class PatchExtractionDto {
   @IsOptional()
   @IsString()
   @MaxLength(512)
+  supplier_address?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
   customer_name?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  customer_address?: string | null;
 
   @ApiPropertyOptional({ example: '4490.00' })
   @IsOptional()
   @IsString()
   @Matches(DECIMAL_STR_RE, { message: 'subtotal must be a strict decimal string without commas or symbols' })
   subtotal?: string | null;
+
+  @ApiPropertyOptional({ example: '100.00' })
+  @IsOptional()
+  @IsString()
+  @Matches(DECIMAL_STR_RE, { message: 'discount must be a strict decimal string without commas or symbols' })
+  discount?: string | null;
 
   @ApiPropertyOptional({ example: '224.50' })
   @IsOptional()
@@ -113,6 +137,12 @@ export class PatchExtractionDto {
   @IsString()
   @Length(3, 3, { message: 'currency must be a 3-letter ISO 4217 code' })
   currency?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  payment_info?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

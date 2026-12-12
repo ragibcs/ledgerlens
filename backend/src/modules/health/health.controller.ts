@@ -14,6 +14,7 @@ import { Response } from 'express';
 import * as promClient from 'prom-client';
 import { ProcessingClient } from '../../common/clients/processing.client';
 import { DatabaseService } from '../../database/database.service';
+import { Public } from '../auth/auth.guard';
 import { JobsService } from '../jobs/jobs.service';
 
 const registry = new promClient.Registry();
@@ -34,6 +35,7 @@ function timingSafeEquals(a: string, b: string): boolean {
 }
 
 @ApiTags('Health')
+@Public()
 @Controller()
 export class HealthController {
   private readonly startedAt = Date.now();

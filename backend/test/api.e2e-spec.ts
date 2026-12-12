@@ -48,11 +48,11 @@ describe('Ledgerlight API (integration)', () => {
     expect(res.body).toHaveProperty('error.code', 'METRICS_UNAUTHORIZED');
   });
 
-  it('has no sign-in surface: /auth/login no longer exists', async () => {
+  it('POST /api/v1/auth/login rejects invalid credentials with 401 while optional mode stays open', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'a@b.co', password: 'x' })
-      .expect(404);
+      .send({ email: 'a@b.co', password: 'wrong-password' })
+      .expect(401);
   });
 
   it('GET /api/v1/documents is served without any credentials', async () => {

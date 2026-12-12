@@ -105,12 +105,17 @@ export class ExtractionService {
       fields: {
         invoice_number: fieldPayload(row.invoice_no, 'invoice_number'),
         invoice_date: fieldPayload(row.invoice_date, 'invoice_date'),
+        due_date: fieldPayload(null, 'due_date'),
         supplier_name: fieldPayload(row.supplier, 'supplier_name'),
+        supplier_address: fieldPayload(null, 'supplier_address'),
         customer_name: fieldPayload(row.customer, 'customer_name'),
+        customer_address: fieldPayload(null, 'customer_address'),
         subtotal: fieldPayload(row.subtotal, 'subtotal'),
+        discount: fieldPayload(null, 'discount'),
         tax: fieldPayload(row.tax, 'tax'),
         total: fieldPayload(row.total, 'total'),
         currency: fieldPayload(row.currency, 'currency'),
+        payment_info: fieldPayload(null, 'payment_info'),
       },
       lineItems: items.rows,
       validationIssues: issues.rows,
@@ -300,15 +305,20 @@ export class ExtractionService {
       currency: current.currency,
     };
 
-    const fieldMap: Array<{ dtoKey: keyof PatchExtractionDto; col: string; oldVal: string | null }> = [
+    const fieldMap: Array<{ dtoKey: keyof PatchExtractionDto; col?: string; oldVal: string | null }> = [
       { dtoKey: 'invoice_number', col: 'invoice_no', oldVal: current.invoice_no ?? updatedRaw.invoice_number?.value ?? null },
       { dtoKey: 'invoice_date', col: 'invoice_date', oldVal: current.invoice_date ?? updatedRaw.invoice_date?.value ?? null },
+      { dtoKey: 'due_date', oldVal: updatedRaw.due_date?.value ?? null },
       { dtoKey: 'supplier_name', col: 'supplier', oldVal: current.supplier ?? updatedRaw.supplier_name?.value ?? null },
+      { dtoKey: 'supplier_address', oldVal: updatedRaw.supplier_address?.value ?? null },
       { dtoKey: 'customer_name', col: 'customer', oldVal: current.customer ?? updatedRaw.customer_name?.value ?? null },
+      { dtoKey: 'customer_address', oldVal: updatedRaw.customer_address?.value ?? null },
       { dtoKey: 'subtotal', col: 'subtotal', oldVal: current.subtotal ?? updatedRaw.subtotal?.value ?? null },
+      { dtoKey: 'discount', oldVal: updatedRaw.discount?.value ?? null },
       { dtoKey: 'tax', col: 'tax', oldVal: current.tax ?? updatedRaw.tax?.value ?? null },
       { dtoKey: 'total', col: 'total', oldVal: current.total ?? updatedRaw.total?.value ?? null },
       { dtoKey: 'currency', col: 'currency', oldVal: current.currency ?? updatedRaw.currency?.value ?? null },
+      { dtoKey: 'payment_info', oldVal: updatedRaw.payment_info?.value ?? null },
     ];
 
     const changedFields: Array<{ dtoKey: string; oldVal: string | null; newVal: string | null }> = [];
@@ -329,7 +339,9 @@ export class ExtractionService {
         editedBy: userId,
         editedAt: nowIso,
       };
-      nextCols[col] = col === 'currency' ? (newVal ? newVal.toUpperCase() : null) : newVal;
+      if (col) {
+        nextCols[col] = col === 'currency' ? (newVal ? newVal.toUpperCase() : null) : newVal;
+      }
     }
 
     if (changedFields.length === 0 && !dto.line_items) {

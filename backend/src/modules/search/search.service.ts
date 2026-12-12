@@ -11,6 +11,10 @@ export interface SearchQuery {
   supplier?: string;
   date_from?: string;
   date_to?: string;
+  currency?: string;
+  amount_min?: string;
+  amount_max?: string;
+  validation_status?: 'clean' | 'needs_review' | 'has_errors' | 'approved';
   needs_review?: string;
   limit?: number;
 }
@@ -226,6 +230,29 @@ export class SearchService {
       where.push(`e.invoice_date <= $${p++}::date`);
       params.push(query.date_to);
     }
+    if (query.currency) {
+      where.push(`UPPER(e.currency) = UPPER($${p++})`);
+      params.push(query.currency.trim());
+    }
+    if (query.amount_min) {
+      where.push(`e.total >= $${p++}::numeric`);
+      params.push(query.amount_min.trim());
+    }
+    if (query.amount_max) {
+      where.push(`e.total <= $${p++}::numeric`);
+      params.push(query.amount_max.trim());
+    }
+    if (query.validation_status === 'approved') {
+      where.push(`d.status = 'approved'`);
+    } else if (query.validation_status === 'needs_review') {
+      where.push(`(e.needs_review = TRUE OR d.status = 'needs_review')`);
+    } else if (query.validation_status === 'clean') {
+      where.push(`COALESCE(e.needs_review, FALSE) = FALSE AND d.status IN ('completed', 'approved')`);
+    } else if (query.validation_status === 'has_errors') {
+      where.push(
+        `EXISTS (SELECT 1 FROM validation_issues vi WHERE vi.extraction_id = e.id AND vi.severity = 'error' AND vi.resolved = FALSE)`,
+      );
+    }
     if (query.needs_review === 'true' || query.needs_review === 'false') {
       where.push(`e.needs_review = $${p++}`);
       params.push(query.needs_review === 'true');
@@ -321,6 +348,29 @@ export class SearchService {
       if (filters.date_to) {
         where.push(`e.invoice_date <= $${p++}::date`);
         params.push(filters.date_to);
+      }
+      if (filters.currency) {
+        where.push(`UPPER(e.currency) = UPPER($${p++})`);
+        params.push(filters.currency.trim());
+      }
+      if (filters.amount_min) {
+        where.push(`e.total >= $${p++}::numeric`);
+        params.push(filters.amount_min.trim());
+      }
+      if (filters.amount_max) {
+        where.push(`e.total <= $${p++}::numeric`);
+        params.push(filters.amount_max.trim());
+      }
+      if (filters.validation_status === 'approved') {
+        where.push(`d.status = 'approved'`);
+      } else if (filters.validation_status === 'needs_review') {
+        where.push(`(e.needs_review = TRUE OR d.status = 'needs_review')`);
+      } else if (filters.validation_status === 'clean') {
+        where.push(`COALESCE(e.needs_review, FALSE) = FALSE AND d.status IN ('completed', 'approved')`);
+      } else if (filters.validation_status === 'has_errors') {
+        where.push(
+          `EXISTS (SELECT 1 FROM validation_issues vi WHERE vi.extraction_id = e.id AND vi.severity = 'error' AND vi.resolved = FALSE)`,
+        );
       }
       if (filters.needs_review === 'true' || filters.needs_review === 'false') {
         where.push(`e.needs_review = $${p++}`);
