@@ -1,10 +1,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-const ROUTES = ['/', '/upload', '/documents', '/search', '/jobs'];
+const ROUTES = ['/', '/upload', '/documents', '/search', '/jobs', '/settings'];
 const THEMES = ['light', 'dark'] as const;
 
 test.describe('Accessibility (WCAG 2.2 AA), self-hosted fonts & smoke flows', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ledgerlens_onboarded_v1', '1');
+    });
+  });
   test('every route passes axe in light and dark themes, with no external font requests', async ({
     page,
   }) => {

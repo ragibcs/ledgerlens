@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.5.0] - 2026-12-13
+### Added
+- **In-App LLM Settings & API Key Management (`/settings`)**: Configure default provider (`Auto`, `Gemini`, `OpenAI`, `Anthropic`, `Groq`, `OpenAI-Compatible`, `Offline Heuristic`), fallback chain order, default models, custom base URLs, and semantic embedding provider directly in the UI with live **Test connection** checks and **AES-256-GCM** encryption at rest (migration `007_app_settings.sql`, zero restart required).
+- **First-Time Welcome Setup Wizard**: Prompts new workspaces on first open to pick their extraction provider and enter credentials (or skip into offline mode), editable anytime in `/settings`.
+- **Documents Export & Bulk Approve**: One-click CSV/JSON export of approved invoices and guarded bulk-approval of clean completed invoices directly in `/documents`.
+- **Cross-Document Mismatch Comparison Card**: Side-by-side peer comparison and navigation link inside Validation Issues for `CROSS_DOC_MISMATCH`.
+- **Rebranded to Ledgerlens** with refined Light & Dark editorial color palettes (WCAG 2.2 AA verified in both themes) and a direct **Star on GitHub** link (`https://github.com/ragibcs/ledgerlenslens`).
+
 ## [3.4.0] - 2026-12-13
 ### Changed
 - **Removed authentication**: no login page, JWT, roles, cookies or seeded admin. All writes are attributed to a built-in actor (migration `006_system_user.sql`). Run behind a trusted network or reverse-proxy auth.

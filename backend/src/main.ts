@@ -56,7 +56,7 @@ async function bootstrap() {
   const enableSwagger = process.env.ENABLE_SWAGGER === 'true' || nodeEnv !== 'production';
   if (enableSwagger) {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('Ledgerlight Document Intelligence API')
+      .setTitle('Ledgerlens Document Intelligence API')
       .setDescription('AI-Powered Invoice Ingestion, Multi-LLM Extraction, Decimal Validation, and Hybrid Search API')
       .setVersion('1.0.0')
       .build();
@@ -66,7 +66,7 @@ async function bootstrap() {
 
   const port = config.get<number>('port') || 4000;
   await app.listen(port);
-  logger.log(`Ledgerlight API listening on port ${port}`, 'Bootstrap');
+  logger.log(`Ledgerlens API listening on port ${port}`, 'Bootstrap');
 }
 
 bootstrap();

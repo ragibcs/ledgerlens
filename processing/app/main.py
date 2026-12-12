@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.logging_config import configure_logging
 from app.schemas import (
     DocumentSegment,
@@ -20,23 +20,35 @@ from app.schemas import (
     ExtractResponse,
     ParsedPage,
     ParseResponse,
+    RuntimeLlmConfig,
+    TestProviderRequest,
+    TestProviderResponse,
 )
 from app.services.embeddings import embed_texts
 from app.services.harness import run_extraction_harness
-from app.services.llm_providers import list_provider_statuses
+from app.services.llm_providers import PROVIDERS, list_provider_statuses
 from app.services.magic import UnsupportedFileTypeError
 from app.services.parsers import DocumentParseError, inspect_document_bytes, parse_document_bytes
 from app.services.segmenter import classify_text, segment_pages
 
 settings = get_settings()
 configure_logging(settings.log_level)
-logger = logging.getLogger("ledgerlight.processing")
+logger = logging.getLogger("ledgerlens.processing")
 
 app = FastAPI(
-    title="Ledgerlight Processing Service",
-    version="1.0.0",
+    title="Ledgerlens Processing Service",
+    version="3.5.0",
     description="High-performance document parsing, OCR, multi-LLM extraction, grounding verification, and embeddings.",
 )
+
+
+def _apply_runtime_config(base: Settings, rc: RuntimeLlmConfig | None) -> Settings:
+    if rc is None:
+        return base
+    updates = {k: v for k, v in rc.model_dump(exclude_none=True).items() if str(v).strip() != ""}
+    if not updates:
+        return base
+    return base.model_copy(update=updates)
 
 
 @app.exception_handler(HTTPException)
@@ -214,12 +226,13 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
             duration_ms=duration_ms,
         )
 
+    effective_settings = _apply_runtime_config(settings, req.runtime_config)
     try:
         outcome = await run_extraction_harness(
             text=req.text,
             requested_provider=req.provider,
             requested_model=req.model,
-            settings=settings,
+            settings=effective_settings,
             ocr_confidence=req.ocr_confidence,
         )
     except Exception as exc:
@@ -258,7 +271,66 @@ async def extract_endpoint(req: ExtractRequest) -> ExtractResponse:
 
 @app.post("/embed", response_model=EmbedResponse, dependencies=[Depends(require_internal_token)])
 async def embed_endpoint(req: EmbedRequest) -> EmbedResponse:
+    effective_settings = _apply_runtime_config(settings, req.runtime_config)
     provider, dim, vectors = await embed_texts(
-        req.texts, settings=settings, input_type=req.input_type
+        req.texts, settings=effective_settings, input_type=req.input_type
     )
     return EmbedResponse(provider=provider, dimension=dim, vectors=vectors)
+
+
+@app.post(
+    "/test-provider",
+    response_model=TestProviderResponse,
+    dependencies=[Depends(require_internal_token)],
+)
+async def test_provider_endpoint(req: TestProviderRequest) -> TestProviderResponse:
+    t0 = time.perf_counter()
+    provider_id = req.provider.strip().lower()
+    if provider_id not in PROVIDERS:
+        return TestProviderResponse(
+            ok=False,
+            provider=provider_id,
+            model=req.model or "",
+            latency_ms=int((time.perf_counter() - t0) * 1000),
+            message=f"Unsupported provider: {provider_id}",
+        )
+
+    effective_settings = _apply_runtime_config(settings, req.runtime_config)
+    provider = PROVIDERS[provider_id]
+    target_model = (req.model or "").strip() or provider.default_model(effective_settings)
+
+    if not provider.is_configured(effective_settings):
+        return TestProviderResponse(
+            ok=False,
+            provider=provider_id,
+            model=target_model,
+            latency_ms=int((time.perf_counter() - t0) * 1000),
+            message=f"{provider_id} is not configured. Add an API key (or base URL for OpenAI-Compatible) first.",
+        )
+
+    sample = (
+        "ACME LOGISTICS LTD\nINVOICE\nInvoice No: TEST-1001\nInvoice Date: 2026-12-01\n"
+        "Bill To: Northwind Corp\nSubtotal: 100.00\nVAT 5%: 5.00\nTotal due (USD): 105.00\n"
+    )
+    try:
+        contract, used_model = await provider.extract(
+            sample, effective_settings, model=target_model
+        )
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        inv = contract.invoice_number.value or "parsed"
+        return TestProviderResponse(
+            ok=True,
+            provider=provider_id,
+            model=used_model,
+            latency_ms=latency_ms,
+            message=f"Connected to {provider_id} ({used_model}) in {latency_ms}ms · extracted {inv}.",
+        )
+    except Exception as exc:
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        return TestProviderResponse(
+            ok=False,
+            provider=provider_id,
+            model=target_model,
+            latency_ms=latency_ms,
+            message=f"Connection failed: {str(exc)[:240]}",
+        )

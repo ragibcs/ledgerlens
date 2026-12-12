@@ -242,7 +242,7 @@ function UploadPageContent() {
         <div className="ll-lbl">New batch</div>
         <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Feed the ledger.</h1>
         <p className="text-sm text-ink2 mt-1 max-w-[640px]">
-          Drop anything that looks like an invoice. Ledgerlight reads it in the background, so you can leave
+          Drop anything that looks like an invoice. Ledgerlens reads it in the background, so you can leave
           this page once uploading finishes.
         </p>
       </header>
