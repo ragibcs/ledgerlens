@@ -24,16 +24,12 @@ export function createCsrfOriginMiddleware(allowedOrigins: string[]) {
       return;
     }
 
-    const hasSessionCookie =
-      Boolean(req.cookies?.ll_session || req.cookies?.ll_refresh) ||
-      /(?:^|;\s*)ll_(?:session|refresh)=/.test(req.headers.cookie || '');
-
     const rawOrigin = req.headers.origin as string | undefined;
     const rawReferer = req.headers.referer as string | undefined;
     const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
 
-    // Always block explicit cross-site fetches carrying session cookies
-    if (hasSessionCookie && secFetchSite === 'cross-site') {
+    // Browsers flag cross-site fetches explicitly; never allow them to mutate state
+    if (secFetchSite === 'cross-site') {
       res.status(403).json({
         error: {
           code: 'CSRF_ORIGIN_MISMATCH',

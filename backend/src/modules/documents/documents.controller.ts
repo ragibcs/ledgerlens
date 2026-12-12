@@ -7,16 +7,14 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
-  Req,
   Res,
   Sse,
   UploadedFiles,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { Response } from 'express';
 import * as fs from 'fs';
@@ -24,7 +22,7 @@ import { diskStorage } from 'multer';
 import * as path from 'path';
 import { Observable } from 'rxjs';
 import { sanitizeFilename } from '../../common/utils/magic-bytes.util';
-import { JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guards';
+import { SYSTEM_USER_ID } from '../../common/system-user';
 import { JobsService } from '../jobs/jobs.service';
 import { DocumentsService } from './documents.service';
 
@@ -32,8 +30,6 @@ const TMP_UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || './storage/uploads
 const MAX_UPLOAD_BYTES = parseInt(process.env.MAX_FILE_SIZE_MB || '200', 10) * 1024 * 1024;
 
 @ApiTags('Documents')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('documents')
 export class DocumentsController {
   constructor(
@@ -43,7 +39,6 @@ export class DocumentsController {
   ) {}
 
   @Post()
-  @Roles('admin', 'reviewer')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FilesInterceptor('files', 25, {
@@ -66,9 +61,8 @@ export class DocumentsController {
     @UploadedFiles() files: Express.Multer.File[],
     @Body('provider') provider: string | undefined,
     @Body('model') model: string | undefined,
-    @Req() req: { user: { id: string } },
   ) {
-    return this.documentsService.uploadDocuments(files, req.user.id, provider, model);
+    return this.documentsService.uploadDocuments(files, SYSTEM_USER_ID, provider, model);
   }
 
   @Get('stats/summary')
@@ -77,9 +71,8 @@ export class DocumentsController {
   }
 
   @Post('bulk-approve')
-  @Roles('admin', 'reviewer')
-  bulkApprove(@Req() req: { user: { id: string } }) {
-    return this.documentsService.bulkApproveClean(req.user.id);
+  bulkApprove() {
+    return this.documentsService.bulkApproveClean(SYSTEM_USER_ID);
   }
 
   @Get('export')
@@ -93,9 +86,8 @@ export class DocumentsController {
   }
 
   @Delete(':id')
-  @Roles('admin')
-  remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: { user: { id: string } }) {
-    return this.documentsService.deleteDocument(id, req.user.id);
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.documentsService.deleteDocument(id, SYSTEM_USER_ID);
   }
 
   @Get()

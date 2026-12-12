@@ -1,35 +1,36 @@
 import { expect, test } from '@playwright/test';
 
-const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL || 'admin@ledgerlight.local';
-const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe123!';
-
-test.describe('Ledgerlight E2E & Visual Snapshots (Desktop 1440 & Mobile 390)', () => {
-  test('login screen has no pre-filled credentials and signs in via httpOnly cookie', async ({ page }) => {
-    await page.goto('/login');
-    await expect(page.getByRole('heading', { name: /sign in/i })).toBeVisible();
-    // LL-B03: credentials must not be pre-filled
-    await expect(page.locator('#em')).toHaveValue('');
-    await expect(page.locator('#pw')).toHaveValue('');
-
-    await page.fill('#em', ADMIN_EMAIL);
-    await page.fill('#pw', ADMIN_PASSWORD);
-    await page.getByRole('button', { name: /sign in/i }).click();
-
-    await page.waitForURL('**/');
+test.describe('Ledgerlight E2E (Desktop 1440 & Mobile 390)', () => {
+  test('opens straight to the overview with no sign-in step', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText(/Live pipeline/i)).toBeVisible();
-
-    // LL-S01: No JWT token stored in localStorage
-    const lsToken = await page.evaluate(() => localStorage.getItem('ll_token'));
-    expect(lsToken).toBeNull();
+    await expect(page.getByRole('button', { name: /sign out/i })).toHaveCount(0);
+    expect((await page.goto('/login'))?.status()).toBe(404);
   });
 
-  test('core navigation across upload, documents, search, jobs and visual snapshot check', async ({ page }) => {
-    await page.goto('/login');
-    await page.fill('#em', ADMIN_EMAIL);
-    await page.fill('#pw', ADMIN_PASSWORD);
-    await page.getByRole('button', { name: /sign in/i }).click();
-    await page.waitForURL('**/');
+  test('theme toggle switches between light and dark and persists across reloads', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-theme', 'light');
 
+    await page.getByRole('radio', { name: 'Dark theme' }).first().click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+
+    await page.getByRole('radio', { name: 'Light theme' }).first().click();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+  });
+
+  test('follows the operating-system colour scheme by default', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  });
+
+  test('core navigation across upload, documents, search, jobs', async ({ page }) => {
     for (const route of ['/', '/upload', '/documents', '/search', '/jobs']) {
       await page.goto(route);
       await expect(page.locator('main')).toBeVisible();
@@ -44,12 +45,6 @@ test.describe('Ledgerlight E2E & Visual Snapshots (Desktop 1440 & Mobile 390)', 
   test('real user review flow: inspect document, edit field, see unsaved state, save, and search', async ({
     page,
   }) => {
-    await page.goto('/login');
-    await page.fill('#em', ADMIN_EMAIL);
-    await page.fill('#pw', ADMIN_PASSWORD);
-    await page.getByRole('button', { name: /sign in/i }).click();
-    await page.waitForURL('**/');
-
     await page.goto('/documents');
     const firstDoc = page.locator('main a[href^="/documents/"]').first();
     if ((await firstDoc.count()) === 0) return;

@@ -3,7 +3,6 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import cookieParser from 'cookie-parser';
 import * as crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -35,13 +34,12 @@ async function bootstrap() {
   }
 
   app.setGlobalPrefix('api/v1');
-  app.use(cookieParser());
   const corsOrigins = config.get<string[]>('corsOrigins') || ['http://localhost:3000'];
   app.use(createCsrfOriginMiddleware(corsOrigins));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.enableCors({
     origin: corsOrigins,
-    credentials: true,
+    credentials: false,
   });
 
   app.useGlobalPipes(
@@ -61,7 +59,6 @@ async function bootstrap() {
       .setTitle('Ledgerlight Document Intelligence API')
       .setDescription('AI-Powered Invoice Ingestion, Multi-LLM Extraction, Decimal Validation, and Hybrid Search API')
       .setVersion('1.0.0')
-      .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup('api/docs', app, document);

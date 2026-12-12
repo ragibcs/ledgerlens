@@ -59,7 +59,7 @@ describe('LL-B04 DatabaseService migrations and fail-fast', () => {
     expect(calls.some((c) => c.includes('pg_advisory_lock'))).toBe(true);
     expect(calls.some((c) => c.includes('pg_advisory_unlock'))).toBe(true);
     expect(applied.has('001_initial.sql')).toBe(true);
-    expect(applied.has('002_auth_must_change_password.sql')).toBe(true);
+    expect(applied.has('006_system_user.sql')).toBe(true);
 
     // Second run must be idempotent (0 newly applied)
     const secondCount = await svc.runMigrations();

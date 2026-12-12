@@ -26,7 +26,7 @@
 Next.js 15 UI (Desktop 1440 / Mobile 390)
         │  REST + SSE
         ▼
-NestJS API Gateway (Auth, Validation, Search, Swagger)
+NestJS API Gateway (Validation, Search, Swagger)
         │  enqueue                    │
         ▼                             ▼
 Redis 7 (BullMQ Flows)          PostgreSQL 16 (NUMERIC(18,4) + tsvector)
@@ -72,7 +72,7 @@ docker compose up --build
 ```
 
 Services started:
-- **Frontend UI**: `http://localhost:3000` (Default dev login: `admin@ledgerlight.local` / `ChangeMe123!`)
+- **Frontend UI**: `http://localhost:3000` (opens straight to the overview — there is no sign-in; light/dark theme toggle in the sidebar)
 - **Backend API**: `http://localhost:4000/api/v1`
 - **OpenAPI / Swagger Docs**: `http://localhost:4000/api/docs`
 - **Python Processing Service**: `http://localhost:8000/docs`
@@ -121,7 +121,6 @@ processing/.venv/bin/python eval/run_eval.py
 
 All endpoints are prefixed with `/api/v1` and return consistent errors `{ "error": { "code", "message", "details" } }`:
 
-- `POST /auth/login`, `POST /auth/register`, `GET /auth/me`
 - `POST /documents` — multi-file upload (magic-byte verified), returns `documentId` + `jobId`
 - `GET /documents` — paginated list with `status`, `source_type`, `q` filters
 - `GET /documents/stats/summary` — dashboard KPI counts & queue health
@@ -163,7 +162,7 @@ Automated test & live verification suites (freshly executed):
 - **Python (`pytest`)**: `52/52` passed, `ruff check` + `ruff format --check` + `mypy` + `pip-audit` clean (`0` vulnerabilities)
 - **Backend (`jest` + `supertest`)**: `22` suites, `90/90` passed, ESLint + `tsc` strict build clean (`dist/main.js` + `dist/worker.js`), `npm audit --omit=dev --audit-level=high` `0` vulnerabilities
 - **Frontend (`next build` + ESLint `jsx-a11y` + Playwright + `@axe-core/playwright`)**: ESLint (`0` errors, `0` warnings) + `tsc` + production build clean (9/9 routes + middleware), `npm audit --omit=dev --audit-level=high` `0` vulnerabilities, **10/10 Playwright E2E + axe WCAG 2.2 AA tests passed** at Desktop `1440×900` and Mobile `390×844` (including `/documents/:id` and live edit → save → search flow; `0` external font requests)
-- **Live Docker Compose Stack Verification**: `6/6` containers `(healthy)`, authenticated upload → processing → invalid-date `400` → inline edit + audit → version restore → approval → hybrid/keyword/semantic search, rotated `+4°` PNG OCR, and **300-page PDF via live BullMQ `FlowProducer` fan-out (`2.3s`, `300/300` pages persisted)**; `docker-compose.prod.yml` overlay verified zero host-published data/processing ports
+- **Live Docker Compose Stack Verification**: `6/6` containers `(healthy)`, upload → processing → invalid-date `400` → inline edit + audit → version restore → approval → hybrid/keyword/semantic search, rotated `+4°` PNG OCR, and **300-page PDF via live BullMQ `FlowProducer` fan-out (`2.3s`, `300/300` pages persisted)**; `docker-compose.prod.yml` overlay verified zero host-published data/processing ports
 
 > **Commercial-use notice**: This repository is licensed under **PolyForm Noncommercial 1.0.0** ([LICENSE](LICENSE)), which does not permit commercial company deployment without a separate license from the repository owner.
 
@@ -183,3 +182,8 @@ Automated test & live verification suites (freshly executed):
 ## License
 
 This project is licensed under the **PolyForm Noncommercial License 1.0.0**. See [LICENSE](LICENSE) for the complete license text.
+
+## Access control (no built-in sign-in)
+
+Ledgerlight has **no application-level authentication**: anyone who can reach the UI or API can upload, edit, approve and delete. All writes are attributed to a single built-in actor (`system@ledgerlight.local`, migration `006_system_user.sql`).
+Run it on a trusted network (VPN / private subnet / localhost), or put access control in front of it — for example uncomment the `basic_auth` block in `ops/Caddyfile`, or use your SSO proxy.

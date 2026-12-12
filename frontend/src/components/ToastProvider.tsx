@@ -29,8 +29,8 @@ export function useToast() {
 
 const TONE_STYLES: Record<ToastTone, string> = {
   ok: 'bg-card border-ok/35 text-ink',
-  er: 'bg-er-bg border-er/40 text-[#5A1A0D]',
-  wn: 'bg-wn-bg border-wn/35 text-[#4A2A03]',
+  er: 'bg-er-bg border-er/40 text-er-strong',
+  wn: 'bg-wn-bg border-wn/35 text-wn-strong',
   info: 'bg-info-bg border-info/30 text-info',
 };
 
@@ -41,18 +41,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pushToast = useCallback(
-    (toast: Omit<ToastItem, 'id'>, durationMs = 4500) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
-      if (durationMs > 0) {
-        setTimeout(() => {
-          setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, durationMs);
-      }
-    },
-    [],
-  );
+  const pushToast = useCallback((toast: Omit<ToastItem, 'id'>, durationMs = 4500) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+    if (durationMs > 0) {
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, durationMs);
+    }
+  }, []);
 
   return (
     <ToastContext.Provider value={{ pushToast, dismissToast }}>
@@ -63,7 +60,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         className="fixed bottom-20 md:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-[380px] w-[calc(100vw-2rem)] pointer-events-none"
       >
         {toasts.map((t) => {
-          const Icon = t.tone === 'ok' ? CheckCircle2 : t.tone === 'er' || t.tone === 'wn' ? AlertTriangle : Info;
+          const Icon =
+            t.tone === 'ok' ? CheckCircle2 : t.tone === 'er' || t.tone === 'wn' ? AlertTriangle : Info;
           return (
             <div
               key={t.id}

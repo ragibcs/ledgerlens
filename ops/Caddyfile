@@ -2,6 +2,13 @@
 {$DOMAIN:localhost} {
     encode gzip zstd
 
+    # The app has no built-in sign-in. To require a password at the proxy, generate a hash with
+    #   caddy hash-password
+    # and uncomment:
+    # basic_auth {
+    #     team <paste-hash-here>
+    # }
+
     handle /api/* {
         reverse_proxy backend:4000 {
             flush_interval -1

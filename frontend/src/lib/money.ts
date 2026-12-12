@@ -2,7 +2,18 @@
  * Currency minor units (ISO 4217) for exact string-only money formatting (LL-N18).
  * Never converts monetary strings to IEEE 754 floats (agent.md Hard Rule #2).
  */
-const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND', 'CLP', 'IDR', 'ISK', 'HUF', 'UGX', 'XOF', 'XAF']);
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'JPY',
+  'KRW',
+  'VND',
+  'CLP',
+  'IDR',
+  'ISK',
+  'HUF',
+  'UGX',
+  'XOF',
+  'XAF',
+]);
 const THREE_DECIMAL_CURRENCIES = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD']);
 
 export function currencyMinorUnits(currency?: string | null): number {
@@ -64,7 +75,10 @@ export function formatMoney(
   return currency ? `${currency} ${formatted}` : formatted;
 }
 
-export function sumDecimalStrings(values: Array<string | null | undefined>, currency?: string | null): string {
+export function sumDecimalStrings(
+  values: Array<string | null | undefined>,
+  currency?: string | null,
+): string {
   const scale = BigInt(10000);
   let totalScaled = BigInt(0);
   let count = 0;
@@ -96,7 +110,5 @@ export function sumDecimalStrings(values: Array<string | null | undefined>, curr
 
 export function formatReviewHeadline(reviewCount: number): string {
   if (reviewCount <= 0) return 'Every invoice in the ledger is checked.';
-  return reviewCount === 1
-    ? '1 invoice wants a second look.'
-    : `${reviewCount} invoices want a second look.`;
+  return reviewCount === 1 ? '1 invoice wants a second look.' : `${reviewCount} invoices want a second look.`;
 }

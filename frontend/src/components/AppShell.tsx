@@ -1,23 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  FileText,
-  History,
-  LayoutGrid,
-  LogOut,
-  Search,
-  Upload,
-} from 'lucide-react';
-import { apiFetch, clearAuth, getStoredUser, setAuth, UserProfile } from '@/lib/api';
-
-const CurrentUserContext = createContext<UserProfile | null>(null);
-
-export function useCurrentUser(): UserProfile | null {
-  return useContext(CurrentUserContext);
-}
+import { usePathname } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { FileText, History, LayoutGrid, Search, Upload } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { ThemeCycleButton, ThemeToggle } from '@/components/ThemeProvider';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview', mobileLabel: 'Home', icon: LayoutGrid },
@@ -27,18 +15,22 @@ const NAV_ITEMS = [
   { href: '/jobs', label: 'Jobs', mobileLabel: 'Jobs', icon: History },
 ];
 
-function getInitials(name?: string): string {
-  if (!name) return 'LL';
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
+function BrandMark({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
+      <rect width="32" height="32" rx="9" fill="#F6C945" />
+      <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
+    </svg>
+  );
 }
 
 export function AppShell({
   children,
-  reviewCount,
-  queueHealthy,
-  workerCount,
-  stalledCount,
+  reviewCount: reviewCountProp,
+  queueHealthy: queueHealthyProp,
+  workerCount: workerCountProp,
+  stalledCount: stalledCountProp,
   collapsed = false,
 }: {
   children: React.ReactNode;
@@ -49,50 +41,58 @@ export function AppShell({
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [authReady, setAuthReady] = useState(false);
 
+  // Pages that already poll the overview pass these props; every other page gets them from a light background poll
+  // so the review badge and queue status are never "unknown".
+  const needsOwnStatus = reviewCountProp === undefined && queueHealthyProp === undefined;
+  const [own, setOwn] = useState<{
+    review?: number;
+    healthy: boolean | null;
+    workers: number | null;
+    stalled: number | null;
+  } | null>(null);
   useEffect(() => {
+    if (!needsOwnStatus) return;
     let active = true;
-    const timer = setTimeout(() => {
-      if (!active) return;
-      const cached = getStoredUser();
-      if (cached) {
-        setUser(cached);
-        setAuthReady(true);
-        return;
-      }
-      apiFetch<{ user: UserProfile }>('/auth/me')
-        .then((res) => {
-          if (!active) return;
-          setAuth(undefined, res.user);
-          setUser(res.user);
-          setAuthReady(true);
+    const load = () =>
+      apiFetch<{
+        counts: { needsReview: number };
+        queue: { healthy: boolean; workers: number; stalled?: number };
+      }>('/documents/stats/summary')
+        .then((r) => {
+          if (active)
+            setOwn({
+              review: r.counts.needsReview,
+              healthy: r.queue.healthy,
+              workers: r.queue.workers,
+              stalled: r.queue.stalled ?? null,
+            });
         })
         .catch(() => {
-          if (!active) return;
-          router.replace('/login');
+          if (active) setOwn(null);
         });
-    }, 0);
+    const first = setTimeout(load, 0);
+    const timer = setInterval(load, 20000);
     return () => {
       active = false;
-      clearTimeout(timer);
+      clearTimeout(first);
+      clearInterval(timer);
     };
-  }, [router]);
+  }, [needsOwnStatus]);
+  const reviewCount = reviewCountProp ?? own?.review;
+  const queueHealthy = queueHealthyProp !== undefined ? queueHealthyProp : (own?.healthy ?? null);
+  const workerCount = workerCountProp !== undefined ? workerCountProp : (own?.workers ?? null);
+  const stalledCount = stalledCountProp !== undefined ? stalledCountProp : (own?.stalled ?? null);
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
-  const handleLogout = async () => {
-    try {
-      await apiFetch('/auth/logout', { method: 'POST' });
-    } catch {
-      // ignore network failure on logout
-    }
-    clearAuth();
-    router.replace('/login');
-  };
-
-  const initials = getInitials(user?.fullName);
-  const visibleNavItems = NAV_ITEMS.filter((item) => !(user?.role === 'viewer' && item.href === '/upload'));
+  const queueLabel =
+    queueHealthy === true
+      ? 'Queue healthy'
+      : queueHealthy === false
+        ? 'Queue degraded'
+        : 'Queue status unknown';
+  const queueDot =
+    queueHealthy === true ? 'bg-[#6FCB9F]' : queueHealthy === false ? 'bg-[#F28B77]' : 'bg-sideFg/60';
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-paper text-ink">
@@ -103,64 +103,40 @@ export function AppShell({
 
       {/* Mobile Top Bar */}
       <header className="md:hidden h-[60px] px-4 flex items-center justify-between bg-paper/95 backdrop-blur-sm border-b border-line sticky top-0 z-30">
-        <Link href="/" className="flex items-center gap-2.5 min-h-[44px]">
-          <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
-            <rect width="32" height="32" rx="9" fill="#F6C945" />
-            <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
-            <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
-          </svg>
+        <Link href="/" className="flex items-center gap-2.5 min-h-[44px]" aria-label="Ledgerlight home">
+          <BrandMark size={28} />
           <span className="font-display font-semibold text-xl tracking-tight">Ledgerlight</span>
         </Link>
-        <div className="flex items-center gap-2">
-          <div
-            aria-hidden="true"
-            className="w-8 h-8 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs shrink-0"
-          >
-            {initials}
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            title="Sign out"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-btn border border-line bg-card text-xs font-medium text-ink hover:bg-chip cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>Sign out</span>
-          </button>
-        </div>
+        <ThemeToggle compact />
       </header>
 
       {/* Desktop Sidebar: 72px icon rail on Review, 232px full sidebar elsewhere */}
       <aside
         aria-label="Sidebar"
-        className={`hidden md:flex md:flex-none bg-ledger text-card flex-col sticky top-0 h-screen border-r border-ledgerActive/80 ${
+        className={`hidden md:flex md:flex-none bg-ledger text-white flex-col sticky top-0 h-screen border-r border-white/5 ${
           collapsed ? 'md:w-[72px] p-3 items-center' : 'md:w-[232px] p-4'
         }`}
       >
         <Link
           href="/"
           className={`flex items-center gap-2.5 rounded-btn transition-opacity hover:opacity-90 ${
-            collapsed ? 'justify-center pb-6 pt-1' : 'px-1.5 pb-7 pt-1'
+            collapsed ? 'justify-center pb-6 pt-1' : 'px-1.5 pb-6 pt-1'
           }`}
           title="Ledgerlight"
           aria-label="Ledgerlight Home"
         >
-          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
-            <rect width="32" height="32" rx="9" fill="#F6C945" />
-            <path d="M8 10h11M8 16h8M8 22h6" stroke="#16201B" strokeWidth="2.4" strokeLinecap="round" />
-            <circle cx="22" cy="20" r="4.5" fill="none" stroke="#16201B" strokeWidth="2.4" />
-          </svg>
+          <BrandMark size={32} />
           {!collapsed && (
-            <span className="font-display font-semibold text-[22px] tracking-tight text-card">
-              Ledgerlight
-            </span>
+            <span className="font-display font-semibold text-[22px] tracking-tight">Ledgerlight</span>
           )}
         </Link>
 
-        <nav aria-label="Main navigation" className={`flex flex-col gap-1 ${collapsed ? 'items-center' : 'w-full'}`}>
-          {visibleNavItems.map(({ href, label, icon: Icon }) => {
-            const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+        <nav
+          aria-label="Main navigation"
+          className={`flex flex-col gap-1 ${collapsed ? 'items-center' : 'w-full'}`}
+        >
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+            const active = isActive(href);
             return (
               <Link
                 key={href}
@@ -174,8 +150,8 @@ export function AppShell({
                     : 'gap-3 h-11 px-3.5 rounded-btn text-sm font-medium'
                 } ${
                   active
-                    ? 'bg-ledgerActive text-card shadow-sm'
-                    : 'text-[#CFC8B5] hover:bg-ledgerActive/60 hover:text-card'
+                    ? 'bg-ledgerActive text-white shadow-sm'
+                    : 'text-sideFg hover:bg-ledgerActive/60 hover:text-white'
                 }`}
               >
                 {active && !collapsed && (
@@ -186,38 +162,30 @@ export function AppShell({
                 )}
                 <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
                 {!collapsed && <span className="truncate">{label}</span>}
-                {!collapsed && href === '/documents' && typeof reviewCount === 'number' && reviewCount > 0 && (
-                  <span
-                    aria-label={`${reviewCount} needing review`}
-                    className="ml-auto font-mono ll-num text-xs font-semibold bg-highlighter text-ledger rounded-full px-2 py-0.5 whitespace-nowrap shrink-0"
-                  >
-                    {reviewCount}
-                  </span>
-                )}
+                {!collapsed &&
+                  href === '/documents' &&
+                  typeof reviewCount === 'number' &&
+                  reviewCount > 0 && (
+                    <span
+                      aria-label={`${reviewCount} needing review`}
+                      className="ml-auto font-mono ll-num text-xs font-semibold bg-highlighter text-onHl rounded-full px-2 py-0.5 whitespace-nowrap shrink-0"
+                    >
+                      {reviewCount}
+                    </span>
+                  )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="mt-auto flex flex-col gap-3.5 w-full">
-          {!collapsed && (
-            <div className="bg-[#1E2B25] border border-white/5 rounded-[14px] p-3.5 text-[#CFC8B5] text-[13px] leading-snug">
-              <div className="flex items-center gap-2 text-card font-medium">
-                <span
-                  aria-hidden="true"
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    queueHealthy === true ? 'bg-[#6FCB9F]' : queueHealthy === false ? 'bg-er' : 'bg-[#CFC8B5]'
-                  }`}
-                />
-                <span>
-                  {queueHealthy === true
-                    ? 'Queue healthy'
-                    : queueHealthy === false
-                    ? 'Queue degraded'
-                    : 'Queue status unknown'}
-                </span>
+        <div className={`mt-auto flex flex-col gap-3 w-full ${collapsed ? 'items-center' : ''}`}>
+          {!collapsed ? (
+            <div className="bg-white/[0.06] border border-white/5 rounded-[14px] p-3.5 text-sideFg text-[13px] leading-snug">
+              <div className="flex items-center gap-2 text-white font-medium">
+                <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${queueDot}`} />
+                <span>{queueLabel}</span>
               </div>
-              <div className="mt-1.5 font-mono ll-num text-xs text-[#CFC8B5]/90">
+              <div className="mt-1.5 font-mono ll-num text-xs text-sideFg/90">
                 {typeof workerCount === 'number'
                   ? `${workerCount} worker${workerCount === 1 ? '' : 's'} online${
                       typeof stalledCount === 'number' ? ` · ${stalledCount} stalled` : ''
@@ -225,35 +193,23 @@ export function AppShell({
                   : 'Status unavailable'}
               </div>
             </div>
+          ) : (
+            <span
+              role="img"
+              aria-label={queueLabel}
+              title={queueLabel}
+              className={`w-2.5 h-2.5 rounded-full ${queueDot}`}
+            />
           )}
 
-          <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                aria-hidden="true"
-                className="w-9 h-9 rounded-full bg-highlighter text-ledger flex items-center justify-center font-semibold text-xs shrink-0"
-              >
-                {initials}
-              </div>
-              {!collapsed && (
-                <div className="truncate text-xs">
-                  <div className="text-card font-medium truncate">{user?.fullName || 'User'}</div>
-                  <div className="text-[#CFC8B5] capitalize truncate">{user?.role || '—'}</div>
-                </div>
-              )}
+          {collapsed ? (
+            <ThemeCycleButton onDark />
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <ThemeToggle compact onDark />
+              <span className="font-mono text-[11px] text-sideFg/70">v3.4</span>
             </div>
-            {!collapsed && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-ledgerActive text-[#CFC8B5] hover:text-card transition-colors cursor-pointer shrink-0"
-              >
-                <LogOut className="w-4 h-4" strokeWidth={1.9} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </aside>
 
@@ -263,41 +219,23 @@ export function AppShell({
         tabIndex={-1}
         className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 focus:outline-none"
       >
-        <CurrentUserContext.Provider value={user}>
-          {authReady ? (
-            children
-          ) : (
-            <div
-              role="status"
-              aria-label="Verifying session"
-              className="p-6 sm:p-10 max-w-[1280px] mx-auto space-y-5"
-            >
-              <div className="h-8 w-48 rounded-lg bg-line/60 animate-pulse" />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
-                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
-                <div className="h-28 rounded-card bg-card border border-line animate-pulse" />
-              </div>
-              <div className="h-64 rounded-card bg-card border border-line animate-pulse" />
-            </div>
-          )}
-        </CurrentUserContext.Provider>
+        {children}
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 bg-ledger/95 backdrop-blur-sm text-card border-t border-ledgerActive flex justify-around px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-40"
+        className="md:hidden fixed bottom-0 inset-x-0 bg-ledger/95 backdrop-blur-sm text-white border-t border-white/10 flex justify-around px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-40"
       >
-        {visibleNavItems.map(({ href, mobileLabel, icon: Icon }) => {
-          const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+        {NAV_ITEMS.map(({ href, mobileLabel, icon: Icon }) => {
+          const active = isActive(href);
           return (
             <Link
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center min-w-[56px] min-h-[44px] rounded-lg px-2 text-[11px] font-medium transition-colors ${
-                active ? 'text-highlighter bg-ledgerActive/70' : 'text-[#CFC8B5]'
+                active ? 'text-highlighter bg-ledgerActive/70' : 'text-sideFg'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
@@ -305,7 +243,7 @@ export function AppShell({
               {href === '/documents' && typeof reviewCount === 'number' && reviewCount > 0 && (
                 <span
                   aria-label={`${reviewCount} needing review`}
-                  className="absolute top-0.5 right-1 font-mono ll-num text-[10px] leading-none font-bold bg-highlighter text-ledger rounded-full px-1.5 py-0.5"
+                  className="absolute top-0.5 right-1 font-mono ll-num text-[10px] leading-none font-bold bg-highlighter text-onHl rounded-full px-1.5 py-0.5"
                 >
                   {reviewCount > 99 ? '99+' : reviewCount}
                 </span>

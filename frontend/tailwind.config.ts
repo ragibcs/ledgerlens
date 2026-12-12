@@ -1,29 +1,37 @@
 import type { Config } from 'tailwindcss';
 
+/** Every colour is a CSS variable holding "R G B" channels so Tailwind opacity modifiers (bg-er/30) keep working
+ *  and the whole UI flips between light and dark by changing variables only (see globals.css). */
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        paper: '#F5F0E6',
-        card: '#FFFCF6',
-        line: '#E3DAC8',
-        lineStrong: '#CDBF9F',
-        ink: '#17201C',
-        ink2: '#4A544E',
-        mute: '#5A6259',
-        ledger: '#16201B',
-        ledgerActive: '#26332C',
-        highlighter: '#F6C945',
-        ok: { DEFAULT: '#1F6B52', bg: '#DCEBDD' },
-        wn: { DEFAULT: '#7A4304', bg: '#FBE7BD' },
-        er: { DEFAULT: '#A8321F', bg: '#F7D9D0' },
-        info: { DEFAULT: '#2B559A', bg: '#DCE6F5' },
-        chip: '#EDE5D3',
+        paper: v('paper'),
+        card: v('card'),
+        field: v('field'),
+        line: v('line'),
+        lineStrong: v('line-strong'),
+        ink: v('ink'),
+        ink2: v('ink2'),
+        mute: v('mute'),
+        ledger: v('side'),
+        ledgerActive: v('side-active'),
+        sideFg: v('side-fg'),
+        highlighter: v('hl'),
+        onHl: v('on-hl'),
+        ok: { DEFAULT: v('ok'), bg: v('okb') },
+        wn: { DEFAULT: v('wn'), bg: v('wnb'), strong: v('wn-strong'), mid: v('wn-mid'), edge: v('wn-edge') },
+        er: { DEFAULT: v('er'), bg: v('erb'), strong: v('er-strong'), on: v('on-er') },
+        info: { DEFAULT: v('in'), bg: v('inb') },
+        chip: v('chip'),
       },
       fontFamily: {
         display: ['Fraunces', 'Georgia', '"Times New Roman"', 'serif'],
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       borderRadius: {
@@ -31,8 +39,8 @@ const config: Config = {
         btn: '12px',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(23, 32, 28, 0.04), 0 4px 12px rgba(23, 32, 28, 0.03)',
-        'card-hover': '0 4px 16px rgba(23, 32, 28, 0.08)',
+        card: 'var(--shadow-card)',
+        'card-hover': 'var(--shadow-card-hover)',
       },
     },
   },

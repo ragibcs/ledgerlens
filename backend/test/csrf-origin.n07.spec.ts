@@ -1,6 +1,6 @@
 import { createCsrfOriginMiddleware } from '../src/common/middleware/csrf-origin.middleware';
 
-describe('LL-N07 CSRF / Origin enforcement on cookie-authenticated writes', () => {
+describe('LL-N07 CSRF / Origin enforcement on state-changing writes', () => {
   const middleware = createCsrfOriginMiddleware(['http://localhost:3000', 'https://app.ledgerlight.io']);
 
   const run = (method: string, headers: Record<string, string>, cookies: Record<string, string> = {}) => {

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { AppShell, useCurrentUser } from '@/components/AppShell';
+import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SkeletonRows } from '@/components/States';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -40,7 +40,6 @@ function getRecoveryHint(error?: string | null): string {
 }
 
 function JobsPageContent() {
-  const currentUser = useCurrentUser();
   const { pushToast } = useToast();
   const [jobs, setJobs] = useState<JobEvent[]>([]);
   const [stats, setStats] = useState<Record<string, number | boolean>>({});
@@ -51,8 +50,6 @@ function JobsPageContent() {
   const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
   const [confirmReprocessAll, setConfirmReprocessAll] = useState(false);
   const [reprocessingAll, setReprocessingAll] = useState(false);
-
-  const isViewer = currentUser?.role === 'viewer';
 
   const load = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -81,7 +78,7 @@ function JobsPageContent() {
   }, [load]);
 
   const handleReprocess = async (docId: string, filename: string) => {
-    if (isViewer || retryingDocId === docId) return;
+    if (retryingDocId === docId) return;
     setRetryingDocId(docId);
     setActionError(null);
     try {
@@ -108,7 +105,6 @@ function JobsPageContent() {
   );
 
   const handleReprocessAllFailed = async () => {
-    if (isViewer) return;
     setReprocessingAll(true);
     setActionError(null);
     try {
@@ -136,15 +132,15 @@ function JobsPageContent() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="ll-lbl">Background workers</div>
-          <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Processing history &amp; jobs</h1>
+          <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">
+            Processing history &amp; jobs
+          </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {lastUpdated && (
-            <span className="font-mono text-xs text-mute">
-              Refreshed {formatRelativeTime(lastUpdated)}
-            </span>
+            <span className="font-mono text-xs text-mute">Refreshed {formatRelativeTime(lastUpdated)}</span>
           )}
-          {!isViewer && failedDocsCount > 0 && (
+          {failedDocsCount > 0 && (
             <button
               type="button"
               onClick={() => setConfirmReprocessAll(true)}
@@ -171,7 +167,11 @@ function JobsPageContent() {
           className="ll-card p-3.5 bg-er-bg border-er/30 text-er text-xs font-medium flex flex-wrap items-center justify-between gap-2"
         >
           <span>{actionError}</span>
-          <button type="button" onClick={() => void load(true)} className="ll-btn h-8 px-3 text-xs bg-white text-er border-er/30">
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            className="ll-btn h-8 px-3 text-xs bg-field text-er border-er/30"
+          >
             Retry
           </button>
         </div>
@@ -219,10 +219,16 @@ function JobsPageContent() {
               {jobs.map((j) => {
                 const isRetrying = retryingDocId === j.document_id;
                 return (
-                  <div key={j.id} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-start gap-3 justify-between">
+                  <div
+                    key={j.id}
+                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-start gap-3 justify-between"
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/documents/${j.document_id}`} className="font-medium text-sm hover:underline">
+                        <Link
+                          href={`/documents/${j.document_id}`}
+                          className="font-medium text-sm hover:underline"
+                        >
                           {j.filename}
                         </Link>
                         {j.metadata?.attempt ? (
@@ -235,29 +241,35 @@ function JobsPageContent() {
                         </span>
                       </div>
                       <div className="font-mono text-xs text-mute mt-0.5">
-                        stage: {j.stage} · job: {j.job_id || '—'} · {j.duration_ms ? `${j.duration_ms}ms` : '—'}
+                        stage: {j.stage} · job: {j.job_id || '—'} ·{' '}
+                        {j.duration_ms ? `${j.duration_ms}ms` : '—'}
                       </div>
                       {j.error && (
                         <div className="mt-2 space-y-1.5">
-                          <div className="text-xs text-[#5A1A0D] leading-relaxed">
+                          <div className="text-xs text-er-strong leading-relaxed">
                             {getRecoveryHint(j.error)}
                           </div>
-                          <details className="rounded-lg bg-[#F8F2E4] px-2.5 py-1.5 text-xs">
+                          <details className="rounded-lg bg-chip/60 px-2.5 py-1.5 text-xs">
                             <summary className="cursor-pointer font-medium text-er select-none">
-                              Technical error details{j.metadata?.error_code ? ` (${j.metadata.error_code})` : ''}
+                              Technical error details
+                              {j.metadata?.error_code ? ` (${j.metadata.error_code})` : ''}
                             </summary>
-                            <div className="mt-1.5 font-mono text-[11px] text-er break-words">
-                              {j.error}
-                            </div>
+                            <div className="mt-1.5 font-mono text-[11px] text-er break-words">{j.error}</div>
                           </details>
                         </div>
                       )}
                     </div>
                     <div className="flex items-center gap-2.5 shrink-0">
                       <StatusBadge
-                        status={j.status === 'completed' ? 'completed' : j.status === 'failed' ? 'failed' : 'processing'}
+                        status={
+                          j.status === 'completed'
+                            ? 'completed'
+                            : j.status === 'failed'
+                              ? 'failed'
+                              : 'processing'
+                        }
                       />
-                      {!isViewer && j.document_status === 'failed' && (
+                      {j.document_status === 'failed' && (
                         <button
                           type="button"
                           disabled={isRetrying}
@@ -294,7 +306,7 @@ function JobsPageContent() {
                 >
                   Download original
                 </a>
-                {!isViewer && (
+                {
                   <button
                     type="button"
                     disabled={retryingDocId === latestFailure.document_id}
@@ -303,7 +315,7 @@ function JobsPageContent() {
                   >
                     {retryingDocId === latestFailure.document_id ? 'Queuing…' : 'Reprocess'}
                   </button>
-                )}
+                }
               </div>
             )}
           </div>

@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.4.0] - 2026-12-13
+### Changed
+- **Removed authentication**: no login page, JWT, roles, cookies or seeded admin. All writes are attributed to a built-in actor (migration `006_system_user.sql`). Run behind a trusted network or reverse-proxy auth.
+- **Light & dark themes**: CSS-variable design tokens, Light / Dark / System toggle (persisted, no flash on load), WCAG AA contrast in both.
+- Sidebar now shows live queue status and the review badge on every page; upload batch limit aligned with the API (25 files); `ApiError` with clear offline message.
+
 ## [2.1.0] - 2026-12-10
 ### Added
 - Production hardening: non-root Dockerfiles with `tini` & `HEALTHCHECK`, Caddy TLS reverse proxy (`ops/Caddyfile`), standalone `worker` service in `docker-compose.prod.yml`, Dependabot, Prettier, and expanded GitHub Actions CI.

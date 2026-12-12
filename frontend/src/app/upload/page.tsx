@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, FileUp, XCircle } from 'lucide-react';
-import { AppShell, useCurrentUser } from '@/components/AppShell';
+import { AppShell } from '@/components/AppShell';
 import { FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
 import { apiFetch, getEventsUrl } from '@/lib/api';
@@ -41,7 +41,6 @@ const LLM_PROVIDERS = [
 const STAGES = ['enqueue', 'parse', 'extract', 'validate', 'done'];
 
 function UploadPageContent() {
-  const currentUser = useCurrentUser();
   const { pushToast } = useToast();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -52,8 +51,6 @@ function UploadPageContent() {
   const [results, setResults] = useState<UploadedResult[]>([]);
   const [rejected, setRejected] = useState<RejectedResult[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-  const isViewer = currentUser?.role === 'viewer';
 
   const activeDocIds = useMemo(
     () =>
@@ -85,7 +82,12 @@ function UploadPageContent() {
       const es = new EventSource(getEventsUrl(docId), { withCredentials: true });
       es.onmessage = (ev) => {
         try {
-          const data = JSON.parse(ev.data) as { stage: string; status: string; progress: number; message: string };
+          const data = JSON.parse(ev.data) as {
+            stage: string;
+            status: string;
+            progress: number;
+            message: string;
+          };
           setResults((prev) =>
             prev.map((r) =>
               r.documentId === docId
@@ -94,7 +96,12 @@ function UploadPageContent() {
                     stage: data.stage,
                     progress: data.progress,
                     message: data.message,
-                    status: data.stage === 'done' ? data.status : data.status === 'failed' ? 'failed' : 'processing',
+                    status:
+                      data.stage === 'done'
+                        ? data.status
+                        : data.status === 'failed'
+                          ? 'failed'
+                          : 'processing',
                   }
                 : r,
             ),
@@ -121,7 +128,11 @@ function UploadPageContent() {
       const key = `${f.name}:${f.size}:${f.lastModified}`;
 
       if (f.size === 0) {
-        clientRejects.push({ filename: f.name, code: 'EMPTY_FILE', message: 'File is empty (0 B) and cannot be processed.' });
+        clientRejects.push({
+          filename: f.name,
+          code: 'EMPTY_FILE',
+          message: 'File is empty (0 B) and cannot be processed.',
+        });
         continue;
       }
       if (!SUPPORTED_EXTENSIONS.has(ext)) {
@@ -180,7 +191,7 @@ function UploadPageContent() {
   };
 
   const handleUpload = async () => {
-    if (files.length === 0 || isViewer) return;
+    if (files.length === 0) return;
     setUploading(true);
     setError(null);
     try {
@@ -231,21 +242,12 @@ function UploadPageContent() {
         <div className="ll-lbl">New batch</div>
         <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1">Feed the ledger.</h1>
         <p className="text-sm text-ink2 mt-1 max-w-[640px]">
-          Drop anything that looks like an invoice. Ledgerlight reads it in the background, so you can leave this page once uploading finishes.
+          Drop anything that looks like an invoice. Ledgerlight reads it in the background, so you can leave
+          this page once uploading finishes.
         </p>
       </header>
 
-      {isViewer ? (
-        <section className="ll-card p-6 space-y-3">
-          <div className="font-display font-semibold text-xl">Upload requires reviewer or admin access</div>
-          <p className="text-sm text-ink2">
-            Your account has read-only viewer permissions. You can browse documents, run searches, and inspect audit history.
-          </p>
-          <Link href="/documents" className="ll-btn ll-btn-primary h-10 text-xs">
-            Go to documents
-          </Link>
-        </section>
-      ) : (
+      {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Dropzone + Advanced LLM Config + Trust Cards */}
           <div className="lg:col-span-7 space-y-4">
@@ -266,9 +268,7 @@ function UploadPageContent() {
                 }
               }}
               className={`rounded-[24px] border-2 border-dashed p-8 md:p-10 cursor-pointer text-center space-y-4 transition-colors ${
-                dragActive
-                  ? 'border-ink bg-highlighter/20'
-                  : 'border-[#B8A87F] bg-[#FBF6EA] hover:border-ink'
+                dragActive ? 'border-ink bg-highlighter/20' : 'border-lineStrong bg-chip/50 hover:border-ink'
               }`}
             >
               <input
@@ -297,7 +297,10 @@ function UploadPageContent() {
               </div>
               <div className="flex flex-wrap gap-2 justify-center">
                 {['PDF', 'JPG', 'PNG', 'TIFF', 'XLSX', 'XLS', 'CSV'].map((ext) => (
-                  <span key={ext} className="inline-flex h-7 items-center px-2.5 rounded-lg bg-chip font-mono text-xs text-ink2">
+                  <span
+                    key={ext}
+                    className="inline-flex h-7 items-center px-2.5 rounded-lg bg-chip font-mono text-xs text-ink2"
+                  >
                     {ext}
                   </span>
                 ))}
@@ -314,11 +317,15 @@ function UploadPageContent() {
                     {model.trim() ? ` · ${model.trim()}` : ''})
                   </span>
                 </div>
-                <ChevronDown className="w-4 h-4 text-mute transition-transform group-open:rotate-180" aria-hidden="true" />
+                <ChevronDown
+                  className="w-4 h-4 text-mute transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
               </summary>
               <div className="px-4 pb-4 pt-2 border-t border-line space-y-3">
                 <p className="text-xs text-mute">
-                  By default, Auto routes through your configured AI providers and falls back to the offline heuristic extractor if no API key is set.
+                  By default, Auto routes through your configured AI providers and falls back to the offline
+                  heuristic extractor if no API key is set.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -330,7 +337,7 @@ function UploadPageContent() {
                       aria-label="LLM Provider"
                       value={provider}
                       onChange={(e) => setProvider(e.target.value)}
-                      className="w-full h-10 px-3 rounded-btn border border-line bg-white text-xs"
+                      className="w-full h-10 px-3 rounded-btn border border-line bg-field text-xs"
                     >
                       {LLM_PROVIDERS.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -349,7 +356,7 @@ function UploadPageContent() {
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       placeholder="e.g. gemini-2.5-flash, qwen2.5:14b"
-                      className="w-full h-10 px-3 rounded-btn border border-line bg-white text-xs font-mono"
+                      className="w-full h-10 px-3 rounded-btn border border-line bg-field text-xs font-mono"
                     />
                   </div>
                 </div>
@@ -373,7 +380,10 @@ function UploadPageContent() {
             </div>
 
             {error && (
-              <div role="alert" className="ll-card p-4 bg-er-bg border-er/30 text-er text-sm flex items-center gap-2">
+              <div
+                role="alert"
+                className="ll-card p-4 bg-er-bg border-er/30 text-er text-sm flex items-center gap-2"
+              >
                 <XCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -406,7 +416,10 @@ function UploadPageContent() {
                 </div>
                 <div className="divide-y divide-line">
                   {files.map((f, idx) => (
-                    <div key={`${f.name}-${f.size}-${idx}`} className="px-5 py-2.5 flex items-center justify-between gap-3">
+                    <div
+                      key={`${f.name}-${f.size}-${idx}`}
+                      className="px-5 py-2.5 flex items-center justify-between gap-3"
+                    >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <FileTypeChip filename={f.name} />
                         <span className="text-xs font-medium truncate">{f.name}</span>
@@ -452,7 +465,7 @@ function UploadPageContent() {
                     </span>
                   )}
                   {batchSummary.needsReview > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-wn-bg text-[#4A2A03] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-wn-bg text-wn-strong font-semibold">
                       {batchSummary.needsReview} needs review
                     </span>
                   )}
@@ -486,13 +499,19 @@ function UploadPageContent() {
                       <FileTypeChip filename={r.filename} mime={r.mime} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <Link href={`/documents/${r.documentId}`} className="text-sm font-medium truncate hover:underline">
+                          <Link
+                            href={`/documents/${r.documentId}`}
+                            className="text-sm font-medium truncate hover:underline"
+                          >
                             {r.filename}
                           </Link>
                           <StatusBadge status={r.status} />
                         </div>
                         {/* 5-dot stage stepper */}
-                        <div className="flex items-center mt-2" aria-label={`Processing stage: ${r.stage || 'enqueue'}`}>
+                        <div
+                          className="flex items-center mt-2"
+                          aria-label={`Processing stage: ${r.stage || 'enqueue'}`}
+                        >
                           {STAGES.map((st, idx) => (
                             <React.Fragment key={st}>
                               <span
@@ -500,8 +519,8 @@ function UploadPageContent() {
                                   idx < stageIdx || r.status === 'completed' || r.status === 'needs_review'
                                     ? 'bg-ok'
                                     : idx === stageIdx
-                                    ? 'bg-highlighter ring-2 ring-highlighter/40'
-                                    : 'bg-line'
+                                      ? 'bg-highlighter ring-2 ring-highlighter/40'
+                                      : 'bg-line'
                                 }`}
                               />
                               {idx < STAGES.length - 1 && <span className="w-4 h-0.5 bg-line" />}
@@ -518,7 +537,7 @@ function UploadPageContent() {
                 })}
 
                 {rejected.map((rej, i) => (
-                  <div key={`${rej.filename}-${i}`} className="p-4 bg-[#FBEAE4] flex items-start gap-3">
+                  <div key={`${rej.filename}-${i}`} className="p-4 bg-er-bg flex items-start gap-3">
                     <div className="w-9 h-9 rounded-lg bg-er-bg text-er flex items-center justify-center font-mono font-bold shrink-0">
                       !
                     </div>
@@ -527,7 +546,7 @@ function UploadPageContent() {
                         <span className="text-sm font-medium truncate">{rej.filename}</span>
                         <StatusBadge status="rejected" />
                       </div>
-                      <div className="text-xs text-[#5A1A0D] mt-1 leading-relaxed">{rej.message}</div>
+                      <div className="text-xs text-er-strong mt-1 leading-relaxed">{rej.message}</div>
                     </div>
                   </div>
                 ))}
@@ -544,7 +563,7 @@ function UploadPageContent() {
             </div>
           </section>
         </div>
-      )}
+      }
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as bcrypt from 'bcryptjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
@@ -31,7 +30,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.pool.query('SELECT 1');
       await this.runMigrations();
-      await this.seedDefaultAdmin();
     } catch (err) {
       if (isProd) {
         this.logger.error(
@@ -125,22 +123,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         // ignore unlock failure on closed connection
       }
       client.release();
-    }
-  }
-
-  private async seedDefaultAdmin(): Promise<void> {
-    const email = this.config.get<string>('seedAdminEmail') || 'admin@ledgerlight.local';
-    const password = this.config.get<string>('seedAdminPassword') || 'ChangeMe123!';
-    const existing = await this.pool.query('SELECT id FROM users WHERE email = $1', [email]);
-    if (existing.rowCount === 0) {
-      const hash = await bcrypt.hash(password, 12);
-      await this.pool.query(
-        `INSERT INTO users (email, password_hash, full_name, role, must_change_password)
-         VALUES ($1, $2, $3, 'admin', TRUE)
-         ON CONFLICT (email) DO NOTHING`,
-        [email, hash, 'Ledgerlight Admin'],
-      );
-      this.logger.log(`Seeded initial admin account: ${email}`, 'DatabaseService');
     }
   }
 }
