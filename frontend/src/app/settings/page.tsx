@@ -88,6 +88,9 @@ export default function SettingsPage() {
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [baseUrlDraft, setBaseUrlDraft] = useState('');
+  const [ocrLanguage, setOcrLanguage] = useState('eng');
+  const [validationTolerance, setValidationTolerance] = useState('0.01');
+  const [lowConfidenceThreshold, setLowConfidenceThreshold] = useState(0.75);
 
   const [testingId, setTestingId] = useState<LlmProviderId | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestProviderResponse>>({});
@@ -103,6 +106,11 @@ export default function SettingsPage() {
       setDefaultProvider(res.defaultProvider);
       setEmbeddingProvider(res.embeddingProvider);
       setFallbackOrder(res.fallbackOrder);
+      if (res.ocrLanguage) setOcrLanguage(res.ocrLanguage);
+      if (res.validationTolerance) setValidationTolerance(res.validationTolerance);
+      if (typeof res.lowConfidenceThreshold === 'number') {
+        setLowConfidenceThreshold(res.lowConfidenceThreshold);
+      }
       const nextModels: Record<string, string> = {};
       for (const p of res.providers) {
         nextModels[p.id] = p.model || '';
@@ -158,6 +166,9 @@ export default function SettingsPage() {
           defaultProvider,
           embeddingProvider,
           fallbackOrder,
+          ocrLanguage,
+          validationTolerance,
+          lowConfidenceThreshold,
           onboardingCompleted: true,
           providers: providersPayload,
         }),
@@ -351,6 +362,56 @@ export default function SettingsPage() {
                     <option value="openai">OpenAI Embeddings (uses OpenAI key)</option>
                     <option value="openai_compatible">OpenAI-Compatible Embeddings</option>
                   </select>
+                </div>
+              </div>
+
+              {/* V2.0 OCR & Financial Validation Tuning */}
+              <div className="pt-4 border-t border-line grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="ocr-lang-select" className="ll-lbl block mb-1.5">
+                    OCR Language Pack
+                  </label>
+                  <select
+                    id="ocr-lang-select"
+                    value={ocrLanguage}
+                    onChange={(e) => setOcrLanguage(e.target.value)}
+                    className="ll-input h-11 px-3 text-sm"
+                  >
+                    <option value="eng">English (eng)</option>
+                    <option value="eng+ben">English + Bengali (eng+ben)</option>
+                    <option value="eng+deu">English + German (eng+deu)</option>
+                    <option value="eng+fra">English + French (eng+fra)</option>
+                    <option value="eng+ara">English + Arabic (eng+ara)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="val-tolerance-input" className="ll-lbl block mb-1.5">
+                    Decimal Validation Tolerance
+                  </label>
+                  <input
+                    id="val-tolerance-input"
+                    type="text"
+                    inputMode="decimal"
+                    value={validationTolerance}
+                    onChange={(e) => setValidationTolerance(e.target.value)}
+                    placeholder="0.01"
+                    className="ll-input h-11 px-3 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="conf-threshold-input" className="ll-lbl block mb-1.5">
+                    Review Confidence Threshold ({Math.round(lowConfidenceThreshold * 100)}%)
+                  </label>
+                  <input
+                    id="conf-threshold-input"
+                    type="range"
+                    min="0.50"
+                    max="0.95"
+                    step="0.05"
+                    value={lowConfidenceThreshold}
+                    onChange={(e) => setLowConfidenceThreshold(Number(e.target.value))}
+                    className="w-full h-11 accent-accent cursor-pointer"
+                  />
                 </div>
               </div>
 

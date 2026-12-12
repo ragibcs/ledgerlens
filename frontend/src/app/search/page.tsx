@@ -61,6 +61,10 @@ function SearchPageContent() {
   const initialSupplier = searchParams.get('supplier') || '';
   const initialDateFrom = searchParams.get('date_from') || '';
   const initialDateTo = searchParams.get('date_to') || '';
+  const initialCurrency = searchParams.get('currency') || '';
+  const initialAmountMin = searchParams.get('amount_min') || '';
+  const initialAmountMax = searchParams.get('amount_max') || '';
+  const initialValidationStatus = searchParams.get('validation_status') || '';
   const initialNeedsReview = searchParams.get('needs_review') === 'true' ? 'true' : '';
 
   const [q, setQ] = useState(initialQ);
@@ -68,7 +72,20 @@ function SearchPageContent() {
   const [supplier, setSupplier] = useState(initialSupplier);
   const [dateFrom, setDateFrom] = useState(initialDateFrom);
   const [dateTo, setDateTo] = useState(initialDateTo);
+  const [currency, setCurrency] = useState(initialCurrency);
+  const [amountMin, setAmountMin] = useState(initialAmountMin);
+  const [amountMax, setAmountMax] = useState(initialAmountMax);
+  const [validationStatus, setValidationStatus] = useState(initialValidationStatus);
   const [needsReview, setNeedsReview] = useState(initialNeedsReview);
+  const [history, setHistory] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('ledgerlens_search_history_v2');
+      return raw ? (JSON.parse(raw) as string[]).slice(0, 6) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [results, setResults] = useState<SearchHit[]>([]);
   const [durationMs, setDurationMs] = useState<number | null>(null);
@@ -87,6 +104,10 @@ function SearchPageContent() {
       supplier: string;
       dateFrom: string;
       dateTo: string;
+      currency: string;
+      amountMin: string;
+      amountMax: string;
+      validationStatus: string;
       needsReview: string;
     }) => {
       if (opts.dateFrom && opts.dateTo && opts.dateFrom > opts.dateTo) {
@@ -100,7 +121,23 @@ function SearchPageContent() {
       if (opts.supplier.trim()) params.set('supplier', opts.supplier.trim());
       if (opts.dateFrom) params.set('date_from', opts.dateFrom);
       if (opts.dateTo) params.set('date_to', opts.dateTo);
+      if (opts.currency.trim()) params.set('currency', opts.currency.trim().toUpperCase());
+      if (opts.amountMin.trim()) params.set('amount_min', opts.amountMin.trim());
+      if (opts.amountMax.trim()) params.set('amount_max', opts.amountMax.trim());
+      if (opts.validationStatus) params.set('validation_status', opts.validationStatus);
       if (opts.needsReview) params.set('needs_review', opts.needsReview);
+
+      if (opts.q.trim()) {
+        setHistory((prev) => {
+          const next = [opts.q.trim(), ...prev.filter((item) => item !== opts.q.trim())].slice(0, 6);
+          try {
+            window.localStorage.setItem('ledgerlens_search_history_v2', JSON.stringify(next));
+          } catch {
+            // ignore storage restrictions
+          }
+          return next;
+        });
+      }
 
       router.replace(`/search?${params.toString()}`, { scroll: false });
 
@@ -129,7 +166,15 @@ function SearchPageContent() {
   // Restore and run search on mount if URL already has query parameters
   useEffect(() => {
     const hasInitialCriteria = Boolean(
-      initialQ.trim() || initialSupplier.trim() || initialDateFrom || initialDateTo || initialNeedsReview,
+      initialQ.trim() ||
+        initialSupplier.trim() ||
+        initialDateFrom ||
+        initialDateTo ||
+        initialCurrency ||
+        initialAmountMin ||
+        initialAmountMax ||
+        initialValidationStatus ||
+        initialNeedsReview,
     );
     if (!hasInitialCriteria) return;
     const timer = setTimeout(() => {
@@ -139,6 +184,10 @@ function SearchPageContent() {
         supplier: initialSupplier,
         dateFrom: initialDateFrom,
         dateTo: initialDateTo,
+        currency: initialCurrency,
+        amountMin: initialAmountMin,
+        amountMax: initialAmountMax,
+        validationStatus: initialValidationStatus,
         needsReview: initialNeedsReview,
       });
     }, 0);
@@ -149,11 +198,31 @@ function SearchPageContent() {
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    void executeSearch({ q, mode, supplier, dateFrom, dateTo, needsReview });
+    void executeSearch({
+      q,
+      mode,
+      supplier,
+      dateFrom,
+      dateTo,
+      currency,
+      amountMin,
+      amountMax,
+      validationStatus,
+      needsReview,
+    });
   };
 
   const hasFilters = Boolean(
-    q.trim() || supplier.trim() || dateFrom || dateTo || needsReview || mode !== 'hybrid',
+    q.trim() ||
+      supplier.trim() ||
+      dateFrom ||
+      dateTo ||
+      currency.trim() ||
+      amountMin.trim() ||
+      amountMax.trim() ||
+      validationStatus ||
+      needsReview ||
+      mode !== 'hybrid',
   );
 
   const clearAll = () => {
@@ -162,6 +231,10 @@ function SearchPageContent() {
     setSupplier('');
     setDateFrom('');
     setDateTo('');
+    setCurrency('');
+    setAmountMin('');
+    setAmountMax('');
+    setValidationStatus('');
     setNeedsReview('');
     setResults([]);
     setSearched(false);
@@ -251,6 +324,49 @@ function SearchPageContent() {
             placeholder="Supplier: any"
             className="h-9 px-3.5 rounded-full border border-line bg-card text-xs"
           />
+          <select
+            aria-label="Filter by currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            className="h-9 px-3 rounded-full border border-line bg-card text-xs font-mono"
+          >
+            <option value="">Currency: any</option>
+            {['USD', 'EUR', 'GBP', 'BDT', 'CAD', 'INR', 'AUD'].map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Minimum invoice amount"
+            value={amountMin}
+            onChange={(e) => setAmountMin(e.target.value)}
+            placeholder="Min amount"
+            className="h-9 w-28 px-3 rounded-full border border-line bg-card text-xs font-mono"
+          />
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Maximum invoice amount"
+            value={amountMax}
+            onChange={(e) => setAmountMax(e.target.value)}
+            placeholder="Max amount"
+            className="h-9 w-28 px-3 rounded-full border border-line bg-card text-xs font-mono"
+          />
+          <select
+            aria-label="Filter by validation status"
+            value={validationStatus}
+            onChange={(e) => setValidationStatus(e.target.value)}
+            className="h-9 px-3 rounded-full border border-line bg-card text-xs"
+          >
+            <option value="">Validation: all</option>
+            <option value="clean">Clean (no issues)</option>
+            <option value="needs_review">Needs review</option>
+            <option value="has_errors">Has math/field errors</option>
+            <option value="approved">Approved</option>
+          </select>
           <input
             type="date"
             aria-label="Invoice date from"
@@ -330,9 +446,67 @@ function SearchPageContent() {
             </button>
           </div>
         ) : !searched ? (
-          <div className="p-10 text-center text-sm text-mute">
-            Enter a keyword, invoice number, supplier, or natural-language phrase to search across all indexed
-            documents.
+          <div className="p-8 text-center space-y-4">
+            <div className="text-sm text-mute max-w-[520px] mx-auto">
+              Enter a keyword, invoice number, supplier, or natural-language phrase to search across all
+              indexed documents.
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="text-[11px] font-semibold text-mute uppercase tracking-wider">Try:</span>
+              {['freight corridor', 'container handling', 'ATLAS FREIGHT', 'customs'].map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => {
+                    setQ(term);
+                    void executeSearch({
+                      q: term,
+                      mode,
+                      supplier,
+                      dateFrom,
+                      dateTo,
+                      currency,
+                      amountMin,
+                      amountMax,
+                      validationStatus,
+                      needsReview,
+                    });
+                  }}
+                  className="px-3 py-1 rounded-full ll-neo-well text-xs text-ink2 hover:text-accent-text transition-colors cursor-pointer"
+                >
+                  {term}
+                </button>
+              ))}
+            </div>
+            {history.length > 0 && (
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                <span className="text-[11px] font-semibold text-mute uppercase tracking-wider">Recent:</span>
+                {history.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => {
+                      setQ(term);
+                      void executeSearch({
+                        q: term,
+                        mode,
+                        supplier,
+                        dateFrom,
+                        dateTo,
+                        currency,
+                        amountMin,
+                        amountMax,
+                        validationStatus,
+                        needsReview,
+                      });
+                    }}
+                    className="px-3 py-1 rounded-full bg-accent-soft text-accent-text text-xs font-medium hover:opacity-85 cursor-pointer"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : results.length === 0 ? (
           <div className="p-10 text-center space-y-3">

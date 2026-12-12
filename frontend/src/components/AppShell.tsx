@@ -263,7 +263,7 @@ export function AppShell({
               </a>
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <ThemeToggle compact />
-                <span className="font-mono text-[11px] text-mute">v1.0</span>
+                <span className="font-mono text-[11px] text-mute">v2.0</span>
               </div>
             </>
           )}

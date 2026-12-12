@@ -60,6 +60,11 @@ export interface ExtractionDetail {
     tax: ExtractedField;
     total: ExtractedField;
     currency: ExtractedField;
+    due_date?: ExtractedField;
+    discount?: ExtractedField;
+    supplier_address?: ExtractedField;
+    customer_address?: ExtractedField;
+    payment_info?: ExtractedField;
   };
   lineItems: Array<{
     id: string;
@@ -141,6 +146,9 @@ export interface PublicLlmSettings {
   fallbackOrder: LlmProviderId[];
   embeddingProvider: 'local_hash' | 'openai' | 'gemini' | 'openai_compatible';
   onboardingCompleted: boolean;
+  ocrLanguage?: string;
+  validationTolerance?: string;
+  lowConfidenceThreshold?: number;
   providers: PublicProviderStatus[];
   updatedAt: string | null;
 }

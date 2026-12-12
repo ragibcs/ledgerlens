@@ -17,11 +17,19 @@ interface SummaryResponse {
   counts: {
     total: number;
     processed: number;
+    approved?: number;
     needsReview: number;
     failed: number;
     queued: number;
     avgProcessingMs: number;
     p95ProcessingMs: number;
+  };
+  analytics?: {
+    avgConfidence: number;
+    cleanRate: number;
+    discrepancyCount: number;
+    duplicateCount: number;
+    issueBreakdown: Array<{ code: string; count: number }>;
   };
   pipeline: {
     ingest: number;
@@ -232,6 +240,67 @@ function DashboardContent({
                 </span>
               ) : null}
             </div>
+          </SpotlightCard>
+        </section>
+      )}
+
+      {/* V2.0 Extraction Accuracy & Financial Discrepancy Bento Strip */}
+      {!loading && data?.analytics && (
+        <section
+          aria-label="Extraction quality and financial discrepancies"
+          className="grid grid-cols-1 md:grid-cols-3 gap-4"
+        >
+          <SpotlightCard className="p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="ll-lbl">Extraction confidence</div>
+              <span className="font-mono text-xs font-bold text-accent-text ll-num">
+                {Math.round((data.analytics.avgConfidence || 0) * 100)}%
+              </span>
+            </div>
+            <div className="h-2 rounded-full ll-neo-well overflow-hidden">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-500"
+                style={{ width: `${Math.min(100, Math.round((data.analytics.avgConfidence || 0) * 100))}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-mute">
+              Clean pass rate:{' '}
+              <strong className="text-ink ll-num">{Math.round((data.analytics.cleanRate || 0) * 100)}%</strong> ·{' '}
+              Approved: <strong className="text-ok ll-num">{data.counts.approved ?? 0}</strong> · Pending:{' '}
+              <strong className="text-ink ll-num">{data.counts.queued}</strong>
+            </div>
+          </SpotlightCard>
+
+          <SpotlightCard className="p-4 space-y-2 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ll-lbl">Financial discrepancies &amp; audit alerts</div>
+              <div className="flex items-center gap-2 font-mono text-[11px]">
+                <span className="px-2 py-0.5 rounded-full bg-er-bg text-er font-semibold">
+                  {data.analytics.discrepancyCount} math/cross-doc
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-wn-bg text-wn-strong font-semibold">
+                  {data.analytics.duplicateCount} duplicate(s)
+                </span>
+              </div>
+            </div>
+            {data.analytics.issueBreakdown.length === 0 ? (
+              <div className="text-xs text-ok font-medium">
+                Zero unresolved financial discrepancies across current extractions.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {data.analytics.issueBreakdown.slice(0, 6).map((item) => (
+                  <Link
+                    key={item.code}
+                    href="/documents?status=needs_review"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ll-neo-well text-[11px] font-mono text-ink2 hover:text-accent-text transition-colors"
+                  >
+                    <span>{item.code}</span>
+                    <span className="font-bold text-ink">{item.count}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </SpotlightCard>
         </section>
       )}

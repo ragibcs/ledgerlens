@@ -1204,6 +1204,49 @@ function DocumentReviewContent() {
                     <span>Saved with full audit trail</span>
                   </div>
 
+                  {/* V2.0 Extended Invoice Metadata (Due Date, Discount, Addresses, Payment Info) */}
+                  {extraction &&
+                    [
+                      { key: 'due_date' as const, label: 'Due date' },
+                      { key: 'discount' as const, label: 'Discount' },
+                      { key: 'supplier_address' as const, label: 'Supplier address' },
+                      { key: 'customer_address' as const, label: 'Customer address' },
+                      { key: 'payment_info' as const, label: 'Payment info' },
+                    ].some(({ key }) => extraction.fields[key]?.value) && (
+                      <div className="pt-3 border-t border-line space-y-2">
+                        <div className="ll-lbl">Extended invoice fields (V2)</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {(
+                            [
+                              { key: 'due_date' as const, label: 'Due date' },
+                              { key: 'discount' as const, label: 'Discount' },
+                              { key: 'supplier_address' as const, label: 'Supplier address' },
+                              { key: 'customer_address' as const, label: 'Customer address' },
+                              { key: 'payment_info' as const, label: 'Payment info' },
+                            ] as const
+                          ).map(({ key, label }) => {
+                            const f = extraction.fields[key];
+                            if (!f?.value) return null;
+                            return (
+                              <div key={key} className="ll-neo-well rounded-xl px-3 py-2 space-y-0.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-semibold uppercase tracking-wide text-mute">
+                                    {label}
+                                  </span>
+                                  {typeof f.confidence === 'number' && (
+                                    <span className="font-mono text-[10px] text-accent-text">
+                                      {Math.round(f.confidence * 100)}%
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-mono text-xs text-ink break-words">{f.value}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                   {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs text-mute">
@@ -1428,23 +1471,51 @@ function DocumentReviewContent() {
                         : null;
                     const isCrossDoc = iss.code === 'CROSS_DOC_MISMATCH';
                     const matchedDocId =
-                      isCrossDoc && typeof iss.details?.other_document_id === 'string'
-                        ? iss.details.other_document_id
-                        : isCrossDoc && typeof iss.details?.matched_document_id === 'string'
-                          ? iss.details.matched_document_id
-                          : null;
+                      isCrossDoc && typeof iss.details?.reference_document_id === 'string'
+                        ? iss.details.reference_document_id
+                        : isCrossDoc && typeof iss.details?.other_document_id === 'string'
+                          ? iss.details.other_document_id
+                          : isCrossDoc && typeof iss.details?.matched_document_id === 'string'
+                            ? iss.details.matched_document_id
+                            : null;
                     const currentVal =
-                      isCrossDoc && iss.details?.current_total !== undefined
-                        ? String(iss.details.current_total)
-                        : isCrossDoc && iss.details?.current_value !== undefined
-                          ? String(iss.details.current_value)
-                          : null;
+                      isCrossDoc && iss.details?.actual_total !== undefined && iss.details?.actual_total !== null
+                        ? String(iss.details.actual_total)
+                        : isCrossDoc && iss.details?.current_total !== undefined
+                          ? String(iss.details.current_total)
+                          : isCrossDoc && iss.details?.current_value !== undefined
+                            ? String(iss.details.current_value)
+                            : null;
                     const otherVal =
-                      isCrossDoc && iss.details?.other_total !== undefined
-                        ? String(iss.details.other_total)
-                        : isCrossDoc && iss.details?.matched_value !== undefined
-                          ? String(iss.details.matched_value)
-                          : null;
+                      isCrossDoc && iss.details?.reference_total !== undefined && iss.details?.reference_total !== null
+                        ? String(iss.details.reference_total)
+                        : isCrossDoc && iss.details?.other_total !== undefined
+                          ? String(iss.details.other_total)
+                          : isCrossDoc && iss.details?.matched_value !== undefined
+                            ? String(iss.details.matched_value)
+                            : null;
+                    const crossMismatches =
+                      isCrossDoc && Array.isArray(iss.details?.mismatches)
+                        ? (iss.details.mismatches as Array<{
+                            field: string;
+                            original_value: string | null;
+                            compared_value: string | null;
+                            difference: string | null;
+                            explanation: string;
+                          }>)
+                        : [];
+                    const refFilename =
+                      isCrossDoc && typeof iss.details?.reference_filename === 'string'
+                        ? iss.details.reference_filename
+                        : null;
+                    const refPage =
+                      isCrossDoc && typeof iss.details?.reference_page_no === 'number'
+                        ? iss.details.reference_page_no
+                        : 1;
+                    const refStatus =
+                      isCrossDoc && typeof iss.details?.reference_review_status === 'string'
+                        ? iss.details.reference_review_status
+                        : null;
                     return (
                       <div
                         key={iss.id}
@@ -1474,24 +1545,60 @@ function DocumentReviewContent() {
                             </button>
                           )}
                         </div>
-                        {isCrossDoc && (currentVal || otherVal || matchedDocId) && (
-                          <div className="rounded-lg bg-field/80 border border-line p-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center text-[11px] text-ink">
-                            <div>
-                              <span className="ll-lbl block">This document</span>
-                              <span className="font-mono ll-num font-semibold">{currentVal || '—'}</span>
-                            </div>
-                            <div>
-                              <span className="ll-lbl block">Cross-checked peer</span>
-                              <span className="font-mono ll-num font-semibold text-er">{otherVal || '—'}</span>
-                            </div>
-                            {matchedDocId && (
-                              <div className="sm:text-right">
+                        {isCrossDoc && (crossMismatches.length > 0 || currentVal || otherVal || matchedDocId) && (
+                          <div className="rounded-xl bg-field/85 border border-line p-3 space-y-2.5 text-[11px] text-ink">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-mono text-[11px] text-ink2">
+                                Peer: <strong className="text-ink">{refFilename || 'Linked document'}</strong> · p.
+                                {refPage}
+                                {refStatus ? ` · status: ${refStatus}` : ''}
+                              </div>
+                              {matchedDocId && (
                                 <Link
                                   href={`/documents/${matchedDocId}`}
                                   className="ll-btn h-7 px-2.5 text-[11px]"
                                 >
                                   Inspect peer doc →
                                 </Link>
+                              )}
+                            </div>
+                            {crossMismatches.length > 0 ? (
+                              <div className="divide-y divide-line border border-line rounded-lg overflow-hidden">
+                                {crossMismatches.map((m, mi) => (
+                                  <div
+                                    key={`${m.field}-${mi}`}
+                                    className="px-2.5 py-2 grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-paper/40"
+                                  >
+                                    <div>
+                                      <span className="ll-lbl block">{m.field}</span>
+                                      <span className="text-[11px] text-mute">{m.explanation}</span>
+                                    </div>
+                                    <div>
+                                      <span className="ll-lbl block">Original vs Peer</span>
+                                      <span className="font-mono ll-num font-semibold">
+                                        {m.original_value ?? '—'} →{' '}
+                                        <span className="text-er">{m.compared_value ?? '—'}</span>
+                                      </span>
+                                    </div>
+                                    <div className="sm:text-right">
+                                      <span className="ll-lbl block">Difference</span>
+                                      <span className="font-mono ll-num font-bold text-er">
+                                        {m.difference ?? 'mismatch'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <span className="ll-lbl block">This document</span>
+                                  <span className="font-mono ll-num font-semibold">{currentVal || '—'}</span>
+                                </div>
+                                <div>
+                                  <span className="ll-lbl block">Cross-checked peer</span>
+                                  <span className="font-mono ll-num font-semibold text-er">{otherVal || '—'}</span>
+                                </div>
                               </div>
                             )}
                           </div>
