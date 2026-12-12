@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw, Upload } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
+import { EmptyDocumentsState, SkeletonKpiGrid, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
 import { apiFetch, DocumentItem } from '@/lib/api';
@@ -145,77 +145,82 @@ function DashboardContent({
       )}
 
       {/* 4 KPI Cards */}
-      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="ll-card p-5">
-          <div className="ll-lbl">Processed</div>
-          <div className="flex items-baseline gap-2.5 mt-2">
-            <span className="font-display ll-num font-semibold text-4xl leading-none">
-              {loading ? '…' : unavailable ? '—' : (data?.counts.processed ?? 0)}
-            </span>
-            <span className="text-xs font-medium text-ok ll-num">
-              {unavailable ? 'unavailable' : `total ${data?.counts.total ?? 0}`}
-            </span>
+      {loading ? (
+        <SkeletonKpiGrid count={4} />
+      ) : (
+        <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ll-card p-5">
+            <div className="ll-lbl">Processed</div>
+            <div className="flex items-baseline gap-2.5 mt-2">
+              <span className="font-display ll-num font-bold text-4xl leading-none text-ink">
+                {unavailable ? '—' : (data?.counts.processed ?? 0)}
+              </span>
+              <span className="text-xs font-semibold text-ok ll-num">
+                {unavailable ? 'unavailable' : `of ${data?.counts.total ?? 0}`}
+              </span>
+            </div>
           </div>
-        </div>
 
-        <Link
-          href="/documents?status=needs_review"
-          className="ll-card-interactive p-5 bg-wn-bg border-wn-edge hover:border-wn"
-        >
-          <div className="ll-lbl text-wn-mid">Needs review</div>
-          <div className="flex items-baseline gap-2.5 mt-2">
-            <span className="font-display ll-num font-semibold text-4xl leading-none text-wn-strong">
-              {loading ? '…' : unavailable ? '—' : reviewCount}
-            </span>
-            <span className="text-xs font-medium text-wn-mid">click to inspect</span>
+          <Link
+            href="/documents?status=needs_review"
+            className="ll-card-interactive p-5 bg-wn-bg border-wn-edge/80 hover:border-wn"
+          >
+            <div className="ll-lbl text-wn-mid">Needs review</div>
+            <div className="flex items-baseline gap-2.5 mt-2">
+              <span className="font-display ll-num font-bold text-4xl leading-none text-wn-strong">
+                {unavailable ? '—' : reviewCount}
+              </span>
+              <span className="text-xs font-semibold text-wn-mid">inspect →</span>
+            </div>
+          </Link>
+
+          <div className="ll-card p-5">
+            <div className="ll-lbl">Failed</div>
+            <div className="flex items-baseline justify-between gap-2 mt-2">
+              <span className="font-display ll-num font-bold text-4xl leading-none text-er">
+                {unavailable ? '—' : failedCount}
+              </span>
+              {failedCount > 0 && (
+                <button
+                  type="button"
+                  disabled={reprocessingAll}
+                  onClick={() => setConfirmReprocessOpen(true)}
+                  className="text-xs font-semibold text-er hover:underline cursor-pointer"
+                >
+                  {reprocessingAll ? 'Queuing…' : 'Reprocess all'}
+                </button>
+              )}
+            </div>
           </div>
-        </Link>
 
-        <div className="ll-card p-5">
-          <div className="ll-lbl">Failed</div>
-          <div className="flex items-baseline justify-between gap-2 mt-2">
-            <span className="font-display ll-num font-semibold text-4xl leading-none text-er">
-              {loading ? '…' : unavailable ? '—' : failedCount}
-            </span>
-            {failedCount > 0 && (
-              <button
-                type="button"
-                disabled={reprocessingAll}
-                onClick={() => setConfirmReprocessOpen(true)}
-                className="text-xs font-semibold text-er hover:underline cursor-pointer"
-              >
-                {reprocessingAll ? 'Queuing…' : 'Reprocess all'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="ll-card p-5">
-          <div className="ll-lbl">Avg time per doc</div>
-          <div className="flex items-baseline gap-2.5 mt-2">
-            <span className="font-display ll-num font-semibold text-4xl leading-none">
-              {loading
-                ? '…'
-                : data?.counts.avgProcessingMs
+          <div className="ll-card p-5">
+            <div className="ll-lbl">Avg time per doc</div>
+            <div className="flex items-baseline gap-2.5 mt-2">
+              <span className="font-display ll-num font-bold text-4xl leading-none text-ink">
+                {data?.counts.avgProcessingMs
                   ? `${(data.counts.avgProcessingMs / 1000).toFixed(1)}s`
                   : '—'}
-            </span>
-            {data?.counts.p95ProcessingMs ? (
-              <span className="text-xs font-mono ll-num text-mute">
-                p95 {(data.counts.p95ProcessingMs / 1000).toFixed(1)}s
               </span>
-            ) : null}
+              {data?.counts.p95ProcessingMs ? (
+                <span className="text-xs font-mono ll-num text-mute">
+                  p95 {(data.counts.p95ProcessingMs / 1000).toFixed(1)}s
+                </span>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 5-Stage Live Pipeline Thread */}
       <section className="ll-card p-5 md:px-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="ll-lbl">Live pipeline · every file follows the thread</div>
-          <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-semibold bg-info-bg text-info">
-            <span className="w-1.5 h-1.5 rounded-full bg-current" />
-            Auto-refresh every 8s
+          <div className="ll-lbl">Live pipeline · end-to-end processing flow</div>
+          <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-semibold bg-accent-soft text-accent-text">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-50" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-current" />
+            </span>
+            Live auto-refresh
           </span>
         </div>
         <div
@@ -223,32 +228,32 @@ function DashboardContent({
           tabIndex={0}
           role="region"
           aria-label="Live processing pipeline stages"
-          className="flex items-center gap-2 mt-4 overflow-x-auto pb-1 focus:outline-none focus:ring-2 focus:ring-ink/30 rounded-lg"
+          className="flex items-center gap-2 mt-5 overflow-x-auto pb-1 focus:outline-none focus:ring-2 focus:ring-accent/30 rounded-lg"
         >
           {[
             {
               label: 'Ingest',
               sub: 'type + hash',
               count: unavailable ? '—' : (data?.pipeline.ingest ?? 0),
-              style: 'bg-ink text-card',
+              style: 'bg-accent-soft text-accent-text border border-accent/20',
             },
             {
               label: 'Read',
               sub: 'PDF + OCR',
               count: unavailable ? '—' : (data?.pipeline.read ?? 0),
-              style: 'bg-ink text-card',
+              style: 'bg-accent-soft text-accent-text border border-accent/20',
             },
             {
               label: 'Extract',
               sub: 'LLM fields',
               count: unavailable ? '—' : (data?.pipeline.extract ?? 0),
-              style: 'bg-highlighter text-ledger ring-4 ring-highlighter/30',
+              style: 'bg-accent text-accent-on ring-4 ring-accent/20 shadow-glow',
             },
             {
               label: 'Validate',
               sub: '11 rules',
               count: unavailable ? '—' : (data?.pipeline.validate ?? 0),
-              style: 'bg-ink text-card',
+              style: 'bg-accent-soft text-accent-text border border-accent/20',
             },
             {
               label: 'Indexed',

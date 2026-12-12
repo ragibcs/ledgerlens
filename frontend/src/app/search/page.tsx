@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, RefreshCw, Search as SearchIcon, X } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw, Search as SearchIcon, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
@@ -188,8 +188,8 @@ function SearchPageContent() {
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1 h-14 rounded-2xl border-2 border-ink bg-card flex items-center px-4 gap-3">
-            <SearchIcon className="w-5 h-5 text-ink shrink-0" />
+          <div className="relative flex-1 h-14 rounded-2xl border-2 border-lineStrong focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15 bg-card shadow-card flex items-center px-4 gap-3 transition-all">
+            <SearchIcon className="w-5 h-5 text-accent-text shrink-0" aria-hidden="true" />
             <input
               type="search"
               aria-label="Search invoices and extracted text"
@@ -202,7 +202,7 @@ function SearchPageContent() {
 
           {/* Segmented Mode Control (Keyword | Meaning | Both) */}
           <div
-            className="inline-flex h-14 rounded-btn bg-chip p-1 gap-1 self-start"
+            className="inline-flex h-14 rounded-btn bg-chip border border-line p-1 gap-1 self-start"
             role="group"
             aria-label="Search mode"
           >
@@ -219,7 +219,7 @@ function SearchPageContent() {
                 aria-pressed={mode === m.id}
                 onClick={() => setMode(m.id)}
                 className={`px-4 rounded-[9px] text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === m.id ? 'bg-ink text-card' : 'text-ink2'
+                  mode === m.id ? 'bg-accent text-accent-on shadow-sm' : 'text-ink2 hover:text-ink'
                 }`}
               >
                 {m.label}
@@ -232,6 +232,7 @@ function SearchPageContent() {
             disabled={loading || dateRangeInvalid}
             className="ll-btn ll-btn-primary h-14 px-6 disabled:opacity-50"
           >
+            {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             {loading ? 'Searching…' : 'Search'}
           </button>
         </div>

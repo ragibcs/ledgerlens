@@ -306,13 +306,13 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
             }}
             className={`h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap border inline-flex items-center gap-2 transition-colors cursor-pointer ${
               status === t.id
-                ? 'bg-ink text-card border-ink'
-                : 'bg-card text-ink2 border-line hover:border-ink'
+                ? 'bg-accent text-accent-on border-accent shadow-sm'
+                : 'bg-card text-ink2 border-line hover:border-accent/50 hover:text-ink'
             }`}
           >
             <span>{t.label}</span>
             {typeof statusCounts[t.id] === 'number' && (
-              <span className="font-mono ll-num text-[11px] opacity-80">{statusCounts[t.id]}</span>
+              <span className="font-mono ll-num text-[11px] opacity-85">{statusCounts[t.id]}</span>
             )}
           </button>
         ))}

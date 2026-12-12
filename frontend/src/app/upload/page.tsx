@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, FileUp, XCircle } from 'lucide-react';
+import { ChevronDown, FileUp, Loader2, XCircle } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
@@ -267,8 +267,10 @@ function UploadPageContent() {
                   inputRef.current?.click();
                 }
               }}
-              className={`rounded-[24px] border-2 border-dashed p-8 md:p-10 cursor-pointer text-center space-y-4 transition-colors ${
-                dragActive ? 'border-ink bg-highlighter/20' : 'border-lineStrong bg-chip/50 hover:border-ink'
+              className={`rounded-2xl border-2 border-dashed p-8 md:p-11 cursor-pointer text-center space-y-4 transition-all ${
+                dragActive
+                  ? 'border-accent bg-accent-soft ring-4 ring-accent/15'
+                  : 'border-accent/30 bg-accent-soft/35 hover:border-accent hover:bg-accent-soft/60'
               }`}
             >
               <input
@@ -284,11 +286,11 @@ function UploadPageContent() {
                   }
                 }}
               />
-              <div className="w-14 h-14 rounded-2xl bg-card border border-line shadow-sm mx-auto flex items-center justify-center">
-                <FileUp className="w-6 h-6 text-ink" />
+              <div className="w-14 h-14 rounded-2xl bg-card border border-accent/20 shadow-card mx-auto flex items-center justify-center text-accent-text">
+                <FileUp className="w-6 h-6" aria-hidden="true" />
               </div>
               <div>
-                <div className="font-display font-semibold text-2xl">
+                <div className="font-display font-bold text-2xl text-ink">
                   {dragActive ? 'Release to add files' : 'Drop files or a whole batch'}
                 </div>
                 <div className="text-sm text-ink2 mt-1">
@@ -299,7 +301,7 @@ function UploadPageContent() {
                 {['PDF', 'JPG', 'PNG', 'TIFF', 'XLSX', 'XLS', 'CSV'].map((ext) => (
                   <span
                     key={ext}
-                    className="inline-flex h-7 items-center px-2.5 rounded-lg bg-chip font-mono text-xs text-ink2"
+                    className="inline-flex h-7 items-center px-2.5 rounded-lg bg-card border border-line font-mono text-xs font-medium text-ink2"
                   >
                     {ext}
                   </span>
@@ -410,6 +412,7 @@ function UploadPageContent() {
                       onClick={handleUpload}
                       className="ll-btn ll-btn-primary h-9 text-xs"
                     >
+                      {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                       {uploading ? 'Uploading…' : `Upload & process (${files.length})`}
                     </button>
                   </div>

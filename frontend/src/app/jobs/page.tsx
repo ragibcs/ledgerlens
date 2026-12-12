@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { SkeletonRows } from '@/components/States';
+import { SkeletonKpiGrid, SkeletonRows } from '@/components/States';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
 import { apiFetch, getFileUrl } from '@/lib/api';
@@ -180,21 +180,25 @@ function JobsPageContent() {
       {/* Current Live Queue Snapshot (clearly separated from historical log) */}
       <section aria-label="Current queue snapshot" className="space-y-2">
         <div className="ll-lbl">Current live queue snapshot</div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Active now', value: stats.active ?? 0 },
-            { label: 'Waiting', value: stats.waiting ?? 0 },
-            { label: 'Completed (queue)', value: stats.completed ?? 0 },
-            { label: 'Failed (queue)', value: stats.failed ?? 0 },
-          ].map((k) => (
-            <div key={k.label} className="ll-card p-4">
-              <div className="ll-lbl">{k.label}</div>
-              <div className="font-display ll-num font-semibold text-2xl mt-1">
-                {loading ? '…' : String(k.value)}
+        {loading ? (
+          <SkeletonKpiGrid count={4} />
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { label: 'Active now', value: stats.active ?? 0 },
+              { label: 'Waiting', value: stats.waiting ?? 0 },
+              { label: 'Completed (queue)', value: stats.completed ?? 0 },
+              { label: 'Failed (queue)', value: stats.failed ?? 0 },
+            ].map((k) => (
+              <div key={k.label} className="ll-card p-4">
+                <div className="ll-lbl">{k.label}</div>
+                <div className="font-display ll-num font-bold text-2xl mt-1 text-ink">
+                  {String(k.value)}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

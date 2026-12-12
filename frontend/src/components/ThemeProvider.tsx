@@ -92,13 +92,13 @@ const OPTIONS: Array<{ value: ThemePreference; label: string; icon: typeof Sun }
 ];
 
 /** Segmented Light / Dark / System control. `compact` shows icons only. */
-export function ThemeToggle({ compact = false, onDark = false }: { compact?: boolean; onDark?: boolean }) {
+export function ThemeToggle({ compact = false }: { compact?: boolean; onDark?: boolean }) {
   const { preference, setPreference } = useTheme();
   return (
     <div
       role="radiogroup"
       aria-label="Colour theme"
-      className={`inline-flex items-center gap-0.5 p-0.5 rounded-full ${onDark ? 'bg-field/10' : 'bg-chip'}`}
+      className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-chip border border-line"
     >
       {OPTIONS.map(({ value, label, icon: Icon }) => {
         const active = preference === value;
@@ -111,14 +111,10 @@ export function ThemeToggle({ compact = false, onDark = false }: { compact?: boo
             aria-label={`${label} theme`}
             title={`${label} theme`}
             onClick={() => setPreference(value)}
-            className={`h-8 ${compact ? 'w-8' : 'px-2.5 gap-1.5'} rounded-full inline-flex items-center justify-center text-xs font-medium cursor-pointer transition-colors ${
+            className={`h-7 ${compact ? 'w-7' : 'px-2.5 gap-1.5'} rounded-full inline-flex items-center justify-center text-xs font-medium cursor-pointer transition-colors ${
               active
-                ? onDark
-                  ? 'bg-highlighter text-onHl'
-                  : 'bg-ink text-card'
-                : onDark
-                  ? 'text-sideFg hover:text-white'
-                  : 'text-ink2 hover:text-ink'
+                ? 'bg-accent text-accent-on shadow-sm'
+                : 'text-ink2 hover:text-ink'
             }`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
@@ -131,7 +127,7 @@ export function ThemeToggle({ compact = false, onDark = false }: { compact?: boo
 }
 
 /** Single icon button that cycles Light → Dark → System (used where space is tight, e.g. the 72px rail). */
-export function ThemeCycleButton({ onDark = false }: { onDark?: boolean }) {
+export function ThemeCycleButton() {
   const { preference, setPreference } = useTheme();
   const order: ThemePreference[] = ['light', 'dark', 'system'];
   const next = order[(order.indexOf(preference) + 1) % order.length];
@@ -143,9 +139,7 @@ export function ThemeCycleButton({ onDark = false }: { onDark?: boolean }) {
       onClick={() => setPreference(next)}
       aria-label={`Theme: ${current.label}. Switch to ${next}`}
       title={`Theme: ${current.label} (click for ${next})`}
-      className={`w-10 h-10 rounded-full inline-flex items-center justify-center cursor-pointer transition-colors ${
-        onDark ? 'text-sideFg hover:bg-white/10 hover:text-white' : 'text-ink2 hover:bg-chip'
-      }`}
+      className="w-10 h-10 rounded-btn bg-chip border border-line inline-flex items-center justify-center text-ink2 hover:text-ink hover:bg-hover cursor-pointer transition-colors"
     >
       <Icon className="w-4 h-4" strokeWidth={1.9} aria-hidden="true" />
     </button>

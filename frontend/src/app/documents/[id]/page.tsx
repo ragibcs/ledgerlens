@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { SkeletonRows } from '@/components/States';
+import { SkeletonReviewPane } from '@/components/States';
 import { ConfidenceMeter, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
 import { apiFetch, DocumentItem, ExtractionDetail, getEventsUrl, getFileUrl } from '@/lib/api';
@@ -841,10 +841,10 @@ function DocumentReviewContent() {
               key={seg.id}
               type="button"
               onClick={() => handleSegmentSelect(seg.segment_index)}
-              className={`h-8 px-3 rounded-full text-xs font-mono border shrink-0 cursor-pointer ${
+              className={`h-8 px-3 rounded-full text-xs font-mono border shrink-0 cursor-pointer transition-colors ${
                 segmentIdx === seg.segment_index
-                  ? 'bg-ink text-card border-ink'
-                  : 'bg-card border-line text-ink2 hover:bg-chip'
+                  ? 'bg-accent text-accent-on border-accent shadow-sm'
+                  : 'bg-card border-line text-ink2 hover:bg-hover'
               }`}
             >
               #{seg.segment_index + 1} {seg.invoice_no || seg.supplier || 'Invoice'}
@@ -875,8 +875,8 @@ function DocumentReviewContent() {
               role="tab"
               aria-selected={mobileTab === tab.id}
               onClick={() => setMobileTab(tab.id)}
-              className={`flex-1 min-w-[72px] px-2 rounded-[10px] text-xs font-medium whitespace-nowrap ${
-                mobileTab === tab.id ? 'bg-ink text-card' : 'text-ink2'
+              className={`flex-1 min-w-[72px] px-2 rounded-[10px] text-xs font-semibold whitespace-nowrap transition-colors ${
+                mobileTab === tab.id ? 'bg-accent text-accent-on shadow-sm' : 'text-ink2'
               }`}
             >
               {tab.label}
@@ -886,9 +886,7 @@ function DocumentReviewContent() {
       </div>
 
       {loading ? (
-        <div className="p-6">
-          <SkeletonRows rows={6} />
-        </div>
+        <SkeletonReviewPane />
       ) : (
         <div className="flex-1 p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Pane: Document Viewer (Source Pins Text OR Original PDF/Image) */}
@@ -902,8 +900,8 @@ function DocumentReviewContent() {
                 <button
                   type="button"
                   onClick={() => setViewerMode('pins')}
-                  className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 ${
-                    viewerMode === 'pins' ? 'bg-ink text-card' : 'text-ink2'
+                  className={`px-2.5 py-1 rounded-md font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    viewerMode === 'pins' ? 'bg-accent text-accent-on shadow-sm' : 'text-ink2 hover:text-ink'
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" />
@@ -912,8 +910,8 @@ function DocumentReviewContent() {
                 <button
                   type="button"
                   onClick={() => setViewerMode('original')}
-                  className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 ${
-                    viewerMode === 'original' ? 'bg-ink text-card' : 'text-ink2'
+                  className={`px-2.5 py-1 rounded-md font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    viewerMode === 'original' ? 'bg-accent text-accent-on shadow-sm' : 'text-ink2 hover:text-ink'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -1075,8 +1073,8 @@ function DocumentReviewContent() {
                   key={t.id}
                   type="button"
                   onClick={() => setRightTab(t.id)}
-                  className={`h-9 px-3.5 rounded-full text-xs font-semibold transition-colors ${
-                    rightTab === t.id ? 'bg-ink text-card' : 'text-ink2 hover:bg-chip'
+                  className={`h-9 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    rightTab === t.id ? 'bg-accent text-accent-on shadow-sm' : 'text-ink2 hover:bg-chip hover:text-ink'
                   }`}
                 >
                   {t.label}

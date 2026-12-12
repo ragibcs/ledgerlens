@@ -2,7 +2,7 @@
   "name": "ledgerlens-frontend",
   "version": "3.5.0",
   "author": "Ragib Hasan <hasan2305101775@diu.edu.bd>",
-  "homepage": "https://github.com/ragibcs/ledgerlenslens",
+  "homepage": "https://github.com/ragibcs/ledgerlens",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {

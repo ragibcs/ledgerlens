@@ -3,10 +3,10 @@
 > **A ledger, in sharp focus.**  
 > Production-grade invoice ingestion, projection-profile OCR, multi-LLM structured extraction with in-app encrypted API key management, exact Decimal validation, audited human review with **Source Pins**, Light & Dark themes, and hybrid keyword + semantic search.
 
-[![GitHub Repo](https://img.shields.io/badge/GitHub-ragibcs%2Fledgerlenslens-101A16?logo=github)](https://github.com/ragibcs/ledgerlenslens)
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-16201B.svg)](LICENSE)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-ragibcs%2Fledgerlens-4F46E5?logo=github)](https://github.com/ragibcs/ledgerlens)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-0F172A.svg)](LICENSE)
 
-If you find **Ledgerlens** useful, please consider giving it a ⭐ on [GitHub](https://github.com/ragibcs/ledgerlenslens)!
+If you find **Ledgerlens** useful, please consider giving it a ⭐ on [GitHub](https://github.com/ragibcs/ledgerlens)!
 
 ---
 
@@ -51,8 +51,8 @@ See [docs/architecture.md](docs/architecture.md) for diagrams and [docs/schema.s
 ## Quick Start (Docker Compose)
 
 ```bash
-git clone https://github.com/ragibcs/ledgerlenslens.git
-cd ledgerlenslens
+git clone https://github.com/ragibcs/ledgerlens.git
+cd ledgerlens
 cp .env.example .env
 docker compose up --build -d
 ```
@@ -169,7 +169,7 @@ Measured inside the `processing` Docker image (`tesseract 5.5.0`) by running `ev
 
 - **Author**: Ragib Hasan
 - **Email**: [hasan2305101775@diu.edu.bd](mailto:hasan2305101775@diu.edu.bd)
-- **Repository**: [https://github.com/ragibcs/ledgerlenslens](https://github.com/ragibcs/ledgerlenslens)
+- **Repository**: [https://github.com/ragibcs/ledgerlens](https://github.com/ragibcs/ledgerlens)
 
 ## License
 

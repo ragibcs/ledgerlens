@@ -117,7 +117,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return res.json() as Promise<T>;
 }
 
-export const GITHUB_REPO_URL = 'https://github.com/ragibcs/ledgerlenslens';
+export const GITHUB_REPO_URL = 'https://github.com/ragibcs/ledgerlens';
 
 export type LlmProviderId =
   | 'anthropic'
