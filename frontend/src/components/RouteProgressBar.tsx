@@ -52,7 +52,7 @@ export function RouteProgressBar() {
       aria-hidden="true"
       className="fixed top-0 inset-x-0 h-[3px] z-[90] overflow-hidden bg-accent/15 pointer-events-none"
     >
-      <div className="h-full w-full bg-gradient-to-r from-accent via-[#06B6D4] to-accent ll-route-bar-inner" />
+      <div className="h-full w-full bg-gradient-to-r from-sky via-gold to-accent ll-route-bar-inner" />
     </div>
   );
 }

@@ -19,16 +19,17 @@ const NAV_ITEMS = [
 
 function BrandMark({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="shrink-0 drop-shadow-sm">
       <defs>
         <linearGradient id="llBrandGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#4F46E5" />
-          <stop offset="100%" stopColor="#06B6D4" />
+          <stop offset="0%" stopColor="#071633" />
+          <stop offset="58%" stopColor="#1D63DC" />
+          <stop offset="100%" stopColor="#FFD166" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill="url(#llBrandGrad)" />
       <path d="M8 10h11M8 16h8M8 22h6" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" />
-      <circle cx="22" cy="20" r="4.5" fill="none" stroke="#FFFFFF" strokeWidth="2.3" />
+      <circle cx="22" cy="20" r="4.5" fill="none" stroke="#FFD166" strokeWidth="2.3" />
     </svg>
   );
 }
@@ -102,14 +103,14 @@ export function AppShell({
     queueHealthy === true ? 'bg-ok' : queueHealthy === false ? 'bg-er' : 'bg-mute';
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-paper text-ink">
+    <div className="min-h-screen flex flex-col md:flex-row text-ink">
       {/* WCAG 2.2 AA Skip Navigation Link */}
       <a href="#main-content" className="ll-skip-link">
         Skip to main content
       </a>
 
       {/* Mobile Top Bar */}
-      <header className="md:hidden h-[60px] px-4 flex items-center justify-between bg-ledger/90 backdrop-blur-md border-b border-line sticky top-0 z-30">
+      <header className="md:hidden h-[60px] px-4 flex items-center justify-between ll-sidebar-glass border-b border-line sticky top-0 z-30">
         <Link href="/" className="flex items-center gap-2.5 min-h-[44px]" aria-label="Ledgerlens home">
           <BrandMark size={28} />
           <span className="font-display font-bold text-lg tracking-tight text-sideInk">Ledgerlens</span>
@@ -128,11 +129,11 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Desktop Theme-Cohesive Sidebar (72px rail on Review, 244px full elsewhere) */}
+      {/* Desktop Glass Blueprint Sidebar (72px rail on Review, 248px full elsewhere) */}
       <aside
         aria-label="Sidebar"
-        className={`hidden md:flex md:flex-none bg-ledger text-sideInk flex-col sticky top-0 h-screen border-r border-line ${
-          collapsed ? 'md:w-[72px] p-3 items-center' : 'md:w-[244px] p-4'
+        className={`hidden md:flex md:flex-none ll-sidebar-glass text-sideInk flex-col sticky top-0 h-screen border-r border-line ${
+          collapsed ? 'md:w-[72px] p-3 items-center' : 'md:w-[248px] p-4'
         }`}
       >
         <Link
@@ -205,7 +206,7 @@ export function AppShell({
 
         <div className={`mt-auto flex flex-col gap-3 w-full ${collapsed ? 'items-center' : ''}`}>
           {!collapsed ? (
-            <div className="bg-paper border border-line rounded-xl p-3.5 text-ink2 text-xs leading-snug">
+            <div className="ll-neo-well rounded-2xl p-3.5 text-ink2 text-xs leading-snug">
               <div className="flex items-center gap-2 text-ink font-semibold">
                 <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                   {queueHealthy === true && (
@@ -262,7 +263,7 @@ export function AppShell({
               </a>
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <ThemeToggle compact />
-                <span className="font-mono text-[11px] text-mute">v3.5</span>
+                <span className="font-mono text-[11px] text-mute">v3.6</span>
               </div>
             </>
           )}
@@ -283,7 +284,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 bg-ledger/95 backdrop-blur-md text-sideInk border-t border-line flex justify-around px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-40"
+        className="md:hidden fixed bottom-0 inset-x-0 ll-sidebar-glass text-sideInk border-t border-line flex justify-around px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-40"
       >
         {NAV_ITEMS.map(({ href, mobileLabel, icon: Icon }) => {
           const active = isActive(href);

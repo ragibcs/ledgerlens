@@ -43,7 +43,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-scrim/65 backdrop-blur-md flex items-center justify-center p-4"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
@@ -54,7 +54,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
-        className="ll-card w-full max-w-[460px] p-6 space-y-4 shadow-xl"
+        className="ll-card-solid w-full max-w-[460px] p-6 space-y-4 shadow-2xl ll-fade-up"
       >
         <div className="space-y-1.5">
           <h2 id="confirm-dialog-title" className="font-display font-semibold text-xl text-ink">

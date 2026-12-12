@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, RefreshCw, Upload } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock, RefreshCw, Upload, XOctagon } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyDocumentsState, SkeletonKpiGrid, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
+import { BlueprintPill, NumberTicker, SpotlightCard } from '@/components/ui/GlassPrimitives';
 import { apiFetch, DocumentItem } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/format';
 import { formatMoney, formatReviewHeadline } from '@/lib/money';
@@ -97,18 +98,22 @@ function DashboardContent({
     (data?.needsReviewDocuments?.length ? data.needsReviewDocuments : data?.recentDocuments) || [];
 
   return (
-    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1220px] mx-auto space-y-5">
+    <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1260px] mx-auto space-y-6 ll-fade-up">
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="ll-lbl">Ledgerlens · Overview</div>
-          <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1 leading-tight">
+          <div className="flex items-center gap-2 mb-1.5">
+            <BlueprintPill pulse>Ledgerlens · Overview</BlueprintPill>
+            {lastUpdated && (
+              <span className="font-mono text-[11px] text-mute">
+                Updated {formatRelativeTime(lastUpdated)}
+              </span>
+            )}
+          </div>
+          <h1 className="font-display font-bold text-3xl md:text-4xl leading-tight text-ink">
             {unavailable ? 'Workspace metrics temporarily unavailable.' : formatReviewHeadline(reviewCount)}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {lastUpdated && (
-            <span className="font-mono text-xs text-mute">Updated {formatRelativeTime(lastUpdated)}</span>
-          )}
           <button
             type="button"
             onClick={onRefresh}
@@ -119,12 +124,10 @@ function DashboardContent({
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
-          {
-            <Link href="/upload" className="ll-btn ll-btn-primary h-11">
-              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Upload invoices
-            </Link>
-          }
+          <Link href="/upload" className="ll-btn ll-btn-primary h-11">
+            <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Upload invoices
+          </Link>
         </div>
       </header>
 
@@ -144,41 +147,56 @@ function DashboardContent({
         </div>
       )}
 
-      {/* 4 KPI Cards */}
+      {/* 4 Glass-Neomorph Bento KPI Cards */}
       {loading ? (
         <SkeletonKpiGrid count={4} />
       ) : (
         <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="ll-card p-5">
-            <div className="ll-lbl">Processed</div>
-            <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display ll-num font-bold text-4xl leading-none text-ink">
-                {unavailable ? '—' : (data?.counts.processed ?? 0)}
+          <SpotlightCard className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="ll-lbl">Processed</div>
+              <span className="w-8 h-8 rounded-xl ll-neo-well flex items-center justify-center text-ok">
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2.5 mt-3">
+              <span className="font-display font-bold text-4xl leading-none text-ink">
+                {unavailable ? '—' : <NumberTicker value={data?.counts.processed ?? 0} />}
               </span>
               <span className="text-xs font-semibold text-ok ll-num">
                 {unavailable ? 'unavailable' : `of ${data?.counts.total ?? 0}`}
               </span>
             </div>
-          </div>
+          </SpotlightCard>
 
           <Link
             href="/documents?status=needs_review"
-            className="ll-card-interactive p-5 bg-wn-bg border-wn-edge/80 hover:border-wn"
+            className="ll-card-interactive ll-spotlight p-5 bg-wn-bg/80 border-wn-edge/70 hover:border-wn"
           >
-            <div className="ll-lbl text-wn-mid">Needs review</div>
-            <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display ll-num font-bold text-4xl leading-none text-wn-strong">
-                {unavailable ? '—' : reviewCount}
+            <div className="flex items-center justify-between gap-2">
+              <div className="ll-lbl text-wn-mid">Needs review</div>
+              <span className="w-8 h-8 rounded-xl bg-wn/15 border border-wn-edge/50 flex items-center justify-center text-wn-strong">
+                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2.5 mt-3">
+              <span className="font-display font-bold text-4xl leading-none text-wn-strong">
+                {unavailable ? '—' : <NumberTicker value={reviewCount} />}
               </span>
               <span className="text-xs font-semibold text-wn-mid">inspect →</span>
             </div>
           </Link>
 
-          <div className="ll-card p-5">
-            <div className="ll-lbl">Failed</div>
-            <div className="flex items-baseline justify-between gap-2 mt-2">
-              <span className="font-display ll-num font-bold text-4xl leading-none text-er">
-                {unavailable ? '—' : failedCount}
+          <SpotlightCard className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="ll-lbl">Failed</div>
+              <span className="w-8 h-8 rounded-xl ll-neo-well flex items-center justify-center text-er">
+                <XOctagon className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 mt-3">
+              <span className="font-display font-bold text-4xl leading-none text-er">
+                {unavailable ? '—' : <NumberTicker value={failedCount} />}
               </span>
               {failedCount > 0 && (
                 <button
@@ -191,15 +209,22 @@ function DashboardContent({
                 </button>
               )}
             </div>
-          </div>
+          </SpotlightCard>
 
-          <div className="ll-card p-5">
-            <div className="ll-lbl">Avg time per doc</div>
-            <div className="flex items-baseline gap-2.5 mt-2">
-              <span className="font-display ll-num font-bold text-4xl leading-none text-ink">
-                {data?.counts.avgProcessingMs
-                  ? `${(data.counts.avgProcessingMs / 1000).toFixed(1)}s`
-                  : '—'}
+          <SpotlightCard className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="ll-lbl">Avg time / doc</div>
+              <span className="w-8 h-8 rounded-xl ll-neo-well flex items-center justify-center text-accent-text">
+                <Clock className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2.5 mt-3">
+              <span className="font-display font-bold text-4xl leading-none text-ink">
+                {data?.counts.avgProcessingMs ? (
+                  <NumberTicker value={data.counts.avgProcessingMs / 1000} decimals={1} suffix="s" />
+                ) : (
+                  '—'
+                )}
               </span>
               {data?.counts.p95ProcessingMs ? (
                 <span className="text-xs font-mono ll-num text-mute">
@@ -207,21 +232,18 @@ function DashboardContent({
                 </span>
               ) : null}
             </div>
-          </div>
+          </SpotlightCard>
         </section>
       )}
 
-      {/* 5-Stage Live Pipeline Thread */}
-      <section className="ll-card p-5 md:px-7">
+      {/* 5-Stage Live Pipeline Thread inside Animated Beam Card */}
+      <SpotlightCard as="section" beam className="p-5 md:px-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="ll-lbl">Live pipeline · end-to-end processing flow</div>
-          <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-semibold bg-accent-soft text-accent-text">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-50" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-current" />
-            </span>
-            Live auto-refresh
-          </span>
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-accent-text" aria-hidden="true" />
+            <div className="ll-lbl">Live pipeline · end-to-end processing flow</div>
+          </div>
+          <BlueprintPill pulse>Live auto-refresh</BlueprintPill>
         </div>
         <div
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -283,11 +305,11 @@ function DashboardContent({
             </React.Fragment>
           ))}
         </div>
-      </section>
+      </SpotlightCard>
 
-      {/* Bottom 2-Column Split: Needs your eye + Activity */}
+      {/* Bottom 2-Column Bento Split: Needs your eye + Activity */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="ll-card overflow-hidden lg:col-span-8">
+        <SpotlightCard className="overflow-hidden lg:col-span-8">
           <div className="px-6 py-4 flex items-center justify-between border-b border-line">
             <h2 className="font-display font-semibold text-xl">Needs your eye</h2>
             <Link
@@ -344,10 +366,10 @@ function DashboardContent({
               ))}
             </div>
           )}
-        </div>
+        </SpotlightCard>
 
-        <div className="ll-card p-5 lg:col-span-4 space-y-4">
-          <h2 className="font-display font-semibold text-xl">Activity</h2>
+        <SpotlightCard className="p-5 lg:col-span-4 space-y-4">
+          <h2 className="font-display font-bold text-xl">Activity</h2>
           {loading ? (
             <SkeletonRows rows={4} />
           ) : !data?.recentActivity?.length ? (
@@ -380,7 +402,7 @@ function DashboardContent({
               })}
             </div>
           )}
-        </div>
+        </SpotlightCard>
       </section>
 
       <ConfirmDialog

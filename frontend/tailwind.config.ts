@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 /** Every colour is a CSS variable holding "R G B" channels so Tailwind opacity modifiers keep working
- *  and the entire UI flips cleanly between Light and Dark modes via globals.css tokens. */
+ *  and the entire UI flips cleanly between Blueprint Light and Deep Navy Dark modes via globals.css. */
 const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
 const config: Config = {
@@ -11,6 +11,7 @@ const config: Config = {
     extend: {
       colors: {
         paper: v('paper'),
+        paperDeep: v('paper-deep'),
         card: v('card'),
         field: v('field'),
         line: v('line'),
@@ -25,6 +26,8 @@ const config: Config = {
           text: v('accent-text'),
           on: v('on-accent'),
         },
+        gold: v('gold'),
+        sky: v('sky'),
         ledger: v('side'),
         ledgerActive: v('side-active'),
         sideInk: v('side-ink'),
@@ -46,13 +49,14 @@ const config: Config = {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       borderRadius: {
-        card: '16px',
-        btn: '10px',
+        card: '18px',
+        btn: '12px',
       },
       boxShadow: {
         card: 'var(--shadow-card)',
         'card-hover': 'var(--shadow-card-hover)',
         glow: 'var(--shadow-glow)',
+        inset: 'var(--shadow-inset)',
       },
     },
   },

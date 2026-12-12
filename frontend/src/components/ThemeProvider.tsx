@@ -98,7 +98,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean; onDark?: b
     <div
       role="radiogroup"
       aria-label="Colour theme"
-      className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-chip border border-line"
+      className="inline-flex items-center gap-0.5 p-0.5 rounded-full ll-neo-well"
     >
       {OPTIONS.map(({ value, label, icon: Icon }) => {
         const active = preference === value;
