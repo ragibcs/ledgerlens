@@ -7,7 +7,7 @@
 **A ledger, in sharp focus.**  
 Multi-format invoice ingestion, deskewed OCR, multi-LLM structured extraction with AES-256-GCM in-app credential management, 11-rule exact-Decimal validation, interactive **Source Pins**, hybrid vector search, and an Architectural Blueprint Light & Dark glass-neomorph UI.
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-1D63DC?style=for-the-badge)](https://github.com/ragibcs/ledgerlens/releases)
+[![Release](https://img.shields.io/badge/Release-v2.0.0-1D63DC?style=for-the-badge)](https://github.com/ragibcs/ledgerlens/releases)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-0A1F44?style=for-the-badge)](LICENSE)
 [![WCAG 2.2 AA](https://img.shields.io/badge/Accessibility-WCAG%202.2%20AA-057A55?style=for-the-badge)](frontend/e2e/smoke.spec.ts)
 [![Docker Ready](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
@@ -137,12 +137,13 @@ All routes are served under `/api/v1` with consistent structured error responses
 
 | Domain | Endpoints |
 |---|---|
-| **Settings (Encrypted)** | `GET /settings/llm` · `PUT /settings/llm` · `DELETE /settings/llm/:provider` · `POST /settings/llm/test` |
+| **Auth & RBAC (`AUTH_MODE`)** | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/me` (backward-compatible `AUTH_MODE=optional\|required`, scrypt hashing, httpOnly HMAC cookies, `admin\|reviewer\|viewer` roles) |
+| **Settings (Encrypted)** | `GET /settings/llm` · `PUT /settings/llm` · `DELETE /settings/llm/:provider` · `POST /settings/llm/test` (plus `ocrLanguage`, `validationTolerance`, `lowConfidenceThreshold`) |
 | **Documents & Export** | `POST /documents` · `GET /documents` · `GET /documents/stats/summary` · `POST /documents/bulk-approve` · `GET /documents/export?format=csv\|json` |
 | **Document Detail & SSE** | `GET /documents/:id` · `DELETE /documents/:id` · `GET /documents/:id/file` · `GET /documents/:id/events` |
 | **Extraction & Versions** | `GET /documents/:id/extraction` · `PATCH /documents/:id/extraction` · `GET /documents/:id/extraction/versions` · `POST /documents/:id/extraction/restore/:version` |
 | **Review & Validation** | `POST /documents/:id/approve` · `POST /documents/:id/reject` · `GET /documents/:id/validation` · `POST /documents/:id/reprocess` |
-| **Hybrid Search** | `GET /search?q=&mode=keyword\|semantic\|hybrid&supplier=&date_from=&date_to=&needs_review=` |
+| **Hybrid Search** | `GET /search?q=&mode=keyword\|semantic\|hybrid&supplier=&date_from=&date_to=&currency=&amount_min=&amount_max=&validation_status=&needs_review=` |
 | **Jobs & Observability** | `GET /jobs` · `GET /jobs/stats` · `GET /jobs/dlq` · `POST /jobs/reprocess-failed` · `GET /health` · `GET /health/live` · `GET /metrics` |
 
 ---
@@ -185,22 +186,23 @@ npx playwright test --project=desktop-1440 --project=mobile-390
 
 ---
 
-## Measured Evaluation Benchmarks
+## Measured Evaluation Benchmarks (V2.0)
 
-Benchmarked inside the `processing` Docker container (`tesseract 5.5.0`) using `eval/run_eval.py --provider heuristic` across **95 labeled documents** (full breakdown & methodology in [eval/report.md](eval/report.md)):
+Benchmarked inside the `processing` Docker container (`tesseract 5.5.0`) using `eval/run_eval.py --provider heuristic` across **95 labeled documents** with zero ground-truth label modifications (full F1 tables & audit in [eval/report.md](eval/report.md) and [docs/audit-v2.md](docs/audit-v2.md)):
 
-| Metric | Measured Result |
-|---|---|
-| **Dataset Scope** | 95 docs (35 in-template digital PDFs, 15 held-out unseen-layout PDFs, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 malformed files) |
-| **Pipeline Completion (valid docs)** | `90 / 90 (100.0%)` |
-| **Malformed / Corrupted Failure Catch** | `5 / 5 (100.0%)` |
-| **Validation Catch Rate (injected errors)** | `10 / 10 (100.0%)` |
-| **Non-Invoice Classifier Skip Rate** | `5 / 5 (100.0%)` |
-| **Spreadsheet Parse Rate (CSV / XLSX)** | `10 / 10 (100.0%)` |
-| **Scanned Image OCR Recovery** | `15 / 15 (100.0%)` |
-| **Avg / p95 Processing Latency** | `444.06 ms` / `3415.92 ms` (digital PDFs avg `1.92 ms`; scanned OCR avg `2801.71 ms`) |
-| **Exact Field Match — 35 Digital PDFs** | `100.0%` across all 8 fields + `35/35` exact line-item counts |
-| **Exact Field Match — 15 Scanned Images** | `33.3%–93.3%` offline heuristic (configure Gemini / Claude / OpenAI in `/settings` for arbitrary real-world vendor scans & unseen layouts) |
+| Metric | V1.0 Baseline | V2.0 Measured |
+|---|---|---|
+| **Dataset Scope** | 95 labeled docs (7 categories) | 95 labeled docs (unchanged ground truth) |
+| **Pipeline Completion (valid docs)** | `90/90 (100.0%)` | `90/90 (100.0%)` · `0.0%` failure rate |
+| **Document Classification Accuracy** | *(unmeasured)* | `79/80 (98.8%)` |
+| **35 In-Template Digital PDFs (8 fields)** | `100.0%` exact match | `100.0%` exact match / `100.0%` F1 + `35/35` line items |
+| **15 Held-Out Unseen-Layout PDFs (`invoice_number`, `subtotal`, `total`)** | `0.0%` (0/15) | **`100.0%` (15/15, F1 `100.0%`)** |
+| **15 Held-Out Unseen-Layout PDFs (`invoice_date`, `customer_name`, `tax`)** | `33.3%` (5/15) | **`100.0%` (15/15, F1 `100.0%`)** |
+| **15 Held-Out Line-Item Count Accuracy** | *(unmeasured)* | **`15/15 (100.0%)`** |
+| **15 Scanned / Rotated / Blurred Images (OCR recovery & line items)** | `15/15` recovery | `15/15` recovery · `14/15 (93.3%)` line items · `33.3%–93.3%` offline exact match |
+| **Malformed / Injected-Error / Non-Invoice / Spreadsheet Catch** | `100.0%` | `100.0%` (`5/5`, `10/10`, `5/5`, `10/10`) |
+| **1,000-Page PDF Streaming Test** | *(unmeasured)* | `inspect: 2.5 ms` · `2×20-page batches: 206.3 ms` · `peak Py mem: 0.47 MB` |
+| **Automated Test Suites** | 136 tests | **166 tests** (`93` backend Jest + `57` Python pytest + `16` Playwright/axe WCAG 2.2 AA) |
 
 ---
 

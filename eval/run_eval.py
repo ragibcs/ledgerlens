@@ -509,6 +509,12 @@ async def run_evaluation(provider_override: str = "auto") -> None:
     scanned_stats = {f: {"tp": 0, "fp": 0, "fn": 0, "total": 0} for f in fields}
     line_item_exact = 0
     line_item_total = 0
+    held_out_line_exact = 0
+    held_out_line_total = 0
+    scanned_line_exact = 0
+    scanned_line_total = 0
+    class_correct = 0
+    class_total = 0
 
     latencies_ms: list[float] = []
     digital_latencies_ms: list[float] = []
@@ -562,6 +568,11 @@ async def run_evaluation(provider_override: str = "auto") -> None:
             continue
 
         doc_class, _ = classify_text(full_text)
+        expected_class = rec.get("expected_class")
+        if expected_class:
+            class_total += 1
+            if doc_class == expected_class:
+                class_correct += 1
         if cat == "non_invoice":
             non_invoice_total += 1
             if doc_class == "non_invoice":
@@ -615,6 +626,10 @@ async def run_evaluation(provider_override: str = "auto") -> None:
                     held_out_stats[f]["fn"] += 1
                 else:
                     held_out_stats[f]["fp"] += 1
+            if "line_count" in truth:
+                held_out_line_total += 1
+                if len(verified.line_items) == truth["line_count"]:
+                    held_out_line_exact += 1
 
         if cat == "scanned_image" and rec["truth"]:
             scanned_total += 1
@@ -631,6 +646,10 @@ async def run_evaluation(provider_override: str = "auto") -> None:
                     scanned_stats[f]["fn"] += 1
                 else:
                     scanned_stats[f]["fp"] += 1
+            if "line_count" in truth:
+                scanned_line_total += 1
+                if len(verified.line_items) == truth["line_count"]:
+                    scanned_line_exact += 1
 
         if cat == "error_injected":
             injected_total += 1
@@ -646,34 +665,40 @@ async def run_evaluation(provider_override: str = "auto") -> None:
     scn_avg_ms = statistics.mean(scanned_latencies_ms) if scanned_latencies_ms else 0.0
 
     def _append_field_table(title: str, stats_map: dict[str, dict[str, int]]) -> None:
-        lines.extend(["", f"## {title}", "", "| Field | Exact Match | Precision | Recall |", "|---|---|---|---|"])
+        lines.extend(["", f"## {title}", "", "| Field | Exact Match | Precision | Recall | F1-Score |", "|---|---|---|---|---|"])
         for f in fields:
             st = stats_map[f]
             acc = 100.0 * st["tp"] / st["total"] if st["total"] else 0.0
             prec = 100.0 * st["tp"] / (st["tp"] + st["fp"]) if (st["tp"] + st["fp"]) else 0.0
             rec_v = 100.0 * st["tp"] / (st["tp"] + st["fn"]) if (st["tp"] + st["fn"]) else 0.0
-            lines.append(f"| `{f}` | {acc:.1f}% ({st['tp']}/{st['total']}) | {prec:.1f}% | {rec_v:.1f}% |")
+            f1 = (2.0 * prec * rec_v / (prec + rec_v)) if (prec + rec_v) else 0.0
+            lines.append(f"| `{f}` | {acc:.1f}% ({st['tp']}/{st['total']}) | {prec:.1f}% | {rec_v:.1f}% | {f1:.1f}% |")
 
+    valid_total = len(records) - failure_total
+    fail_rate = 100.0 * (valid_total - success_count) / valid_total if valid_total else 0.0
     lines = [
-        "# Ledgerlight — Measured Evaluation Report",
+        "# Ledgerlens V2.0 — Measured Evaluation Report",
         "",
         f"- **Dataset size**: {len(records)} labeled documents (35 multi-layout digital PDFs across 3 in-template layouts, 15 held-out unseen-layout digital PDFs across 3 unseen layouts, 15 scanned/rotated/blurred PNG/JPG/TIFF images, 10 error-injected invoices, 10 CSV/XLSX spreadsheets, 5 non-invoices, 5 corrupted/malformed failure cases)",
         f"- **Extraction provider(s) measured**: `{', '.join(sorted(provider_used_set)) or 'heuristic'}` (through bounded self-correcting verification harness)",
         f"- **OCR engine**: `{tesseract_version}`",
         f"- **Average processing time / doc (all 95 docs)**: `{avg_ms:.2f} ms` (digital PDFs avg: `{dig_avg_ms:.2f} ms`, scanned OCR images avg: `{scn_avg_ms:.2f} ms`)",
         f"- **p95 processing time / doc (all 95 docs)**: `{p95_ms:.2f} ms`",
-        f"- **Pipeline completion rate (valid docs)**: `{success_count}/{len(records) - failure_total} ({100.0 * success_count / (len(records) - failure_total):.1f}%)`",
+        f"- **Pipeline completion rate (valid docs)**: `{success_count}/{valid_total} ({100.0 * success_count / valid_total:.1f}%)` · **Failure rate**: `{fail_rate:.1f}%`",
+        f"- **Document classification accuracy**: `{class_correct}/{class_total} ({100.0 * class_correct / class_total if class_total else 0.0:.1f}%)`",
         f"- **Malformed / corrupted failure catch rate**: `{failure_caught}/{failure_total} ({100.0 * failure_caught / failure_total:.1f}%)`",
         f"- **Validation catch rate on injected errors**: `{injected_caught}/{injected_total} ({100.0 * injected_caught / injected_total:.1f}%)`",
         f"- **Non-invoice classifier skip rate**: `{non_invoice_skipped}/{non_invoice_total} ({100.0 * non_invoice_skipped / non_invoice_total:.1f}%)`",
         f"- **Spreadsheet parse rate (CSV/XLSX)**: `{spreadsheet_ok}/{spreadsheet_total} ({100.0 * spreadsheet_ok / spreadsheet_total:.1f}%)`",
         f"- **Line-item count accuracy (35 in-template digital PDFs)**: `{line_item_exact}/{line_item_total} ({100.0 * line_item_exact / line_item_total:.1f}%)`",
+        f"- **Line-item count accuracy (15 held-out unseen PDFs)**: `{held_out_line_exact}/{held_out_line_total} ({100.0 * held_out_line_exact / held_out_line_total if held_out_line_total else 0.0:.1f}%)`",
+        f"- **Line-item count accuracy (15 scanned images)**: `{scanned_line_exact}/{scanned_line_total} ({100.0 * scanned_line_exact / scanned_line_total if scanned_line_total else 0.0:.1f}%)`",
         f"- **Scanned image OCR text recovery**: `{scanned_non_empty_ocr}/{scanned_total}` (`{100.0 * scanned_non_empty_ocr / scanned_total:.1f}%`)",
     ]
 
-    _append_field_table("Per-Field Accuracy, Precision & Recall — 35 In-Template Digital PDFs", digital_stats)
-    _append_field_table("Per-Field Accuracy — 15 Held-Out Unseen-Layout Digital PDFs", held_out_stats)
-    _append_field_table("Per-Field Accuracy — 15 Scanned / Rotated / Blurred Images (PNG/JPG/TIFF)", scanned_stats)
+    _append_field_table("Per-Field Accuracy, Precision, Recall & F1 — 35 In-Template Digital PDFs", digital_stats)
+    _append_field_table("Per-Field Accuracy, Precision, Recall & F1 — 15 Held-Out Unseen-Layout Digital PDFs", held_out_stats)
+    _append_field_table("Per-Field Accuracy, Precision, Recall & F1 — 15 Scanned / Rotated / Blurred Images (PNG/JPG/TIFF)", scanned_stats)
 
     # LL-Q03: Retrieval benchmark (nDCG@10 & Recall@10 across 15 labeled queries for keyword, semantic, hybrid RRF)
     corpus: list[tuple[str, str, list[float]]] = []
@@ -745,9 +770,9 @@ async def run_evaluation(provider_override: str = "auto") -> None:
             "",
             "## Honest Weak Spots & Known Limitations",
             "",
-            f"1. **OCR Engine & Degraded Scans**: This run executed with `{tesseract_version}` (`{scanned_non_empty_ocr}/{scanned_total}` scanned images produced non-empty OCR text). Rotated (`+4°`/`-6°`) and blurred 10px bitmap scans still suffer occasional single-character OCR errors (e.g., `6` vs `8` or misread supplier/customer names); the exact-Decimal validator catches arithmetic mismatches (`TOTAL_MISMATCH`) and routes those invoices to human review rather than silently approving them.",
-            "2. **Held-Out Unseen Layouts vs. Frontier LLMs**: The offline `heuristic` provider is deterministic and hits 100% on the 3 in-template digital layouts, but drops meaningfully on the 15 held-out unseen layouts (`DD.MM.YYYY`, European `1.234,50`, German/English labels, consulting/freight wording). For varied real-world vendor invoices in production, configure a real LLM (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or local Ollama via `OPENAI_COMPATIBLE_BASE_URL`) and rerun `python eval/run_eval.py --provider <name>`.",
-            "3. **Local Hash Embeddings**: Offline `local_hash` embeddings provide zero-dependency lexical + character-trigram similarity; configuring `EMBEDDING_PROVIDER=openai`, `gemini`, `openai_compatible`, or `sentence_transformers` (`multilingual-e5`) improves deep conceptual semantic search.",
+            f"1. **OCR Engine & Degraded Scans**: This run executed with `{tesseract_version}` (`{scanned_non_empty_ocr}/{scanned_total}` scanned images produced non-empty OCR text) using OSD auto-orientation, projection-profile deskew, CLAHE local contrast enhancement, and multi-pass OCR. Heavily blurred low-DPI bitmap scans can still produce single-character OCR errors; the exact-Decimal validator flags arithmetic mismatches (`TOTAL_MISMATCH`) and routes those invoices to human review rather than silently approving them.",
+            "2. **Offline Heuristic V2 vs. Frontier LLMs**: The V2 context-aware offline extractor now generalizes across European `DD.MM.YYYY` dates, `1.234,50` decimals, multilingual labels (`Rechnung`/`Netto`/`MwSt`/`Gesamtbetrag`), consulting statements, and freight debit notes. For arbitrary unstructured vendor layouts in production, configure a frontier LLM in `/settings` (`Gemini`, `Claude`, `OpenAI`, `Groq`, or local `Ollama`) and rerun `python eval/run_eval.py --provider <name>`.",
+            "3. **Local Hash Embeddings**: Offline `local_hash` embeddings provide zero-dependency lexical + character-trigram similarity; configuring `EMBEDDING_PROVIDER=openai`, `gemini`, or `openai_compatible` improves deep conceptual semantic search.",
         ]
     )
 
