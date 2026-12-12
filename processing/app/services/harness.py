@@ -20,12 +20,17 @@ REQUIRED_FIELDS = ("invoice_number", "invoice_date", "supplier_name", "total", "
 ALL_SCALAR_FIELDS = (
     "invoice_number",
     "invoice_date",
+    "due_date",
     "supplier_name",
+    "supplier_address",
     "customer_name",
+    "customer_address",
     "subtotal",
+    "discount",
     "tax",
     "total",
     "currency",
+    "payment_info",
 )
 
 
@@ -99,13 +104,15 @@ def check_deterministic_invariants(
         )
         math_ok = False
 
-    # Subtotal + tax == total
+    # Subtotal - discount + tax == total
+    disc = _to_dec(contract.discount.value)
     if sub is not None and tot is not None:
+        effective_disc = disc if disc is not None else Decimal("0")
         effective_tax = tax if tax is not None else Decimal("0")
-        expected_total = sub + effective_tax
+        expected_total = sub - effective_disc + effective_tax
         if abs(expected_total - tot) > tolerance:
             errors.append(
-                f"TOTAL_MISMATCH: subtotal ({sub}) + tax ({effective_tax}) = {expected_total} != total ({tot})."
+                f"TOTAL_MISMATCH: subtotal ({sub}) - discount ({effective_disc}) + tax ({effective_tax}) = {expected_total} != total ({tot})."
             )
             math_ok = False
 

@@ -70,7 +70,7 @@ async def test_heuristic_extraction_contract() -> None:
     contract, provider, model = await extract_with_router(SAMPLE_INVOICE, settings=cfg)
     verified, unverified = verify_and_normalize_extraction(contract, SAMPLE_INVOICE)
     assert provider == "heuristic"
-    assert model == "ledgerlight-heuristic-v1"
+    assert model == "ledgerlens-heuristic-v2"
     assert unverified == []
     assert verified.invoice_number.value == "INV-2291"
     assert verified.invoice_date.value == "2026-11-14"

@@ -168,11 +168,12 @@ def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], 
     pages: list[ParsedPage] = []
     if mime == "image/tiff":
         for idx, frame in enumerate(ImageSequence.Iterator(img), start=1):
-            ocr_res = run_ocr(frame.copy(), lang=settings.ocr_language)
+            frame_copy = frame.copy()
+            ocr_res, img_hash = _cached_ocr(frame_copy, lang=settings.ocr_language)
             pages.append(
                 ParsedPage(
                     page_no=idx,
-                    page_hash=_sha256_text(ocr_res.text or f"tiff-frame-{idx}"),
+                    page_hash=img_hash,
                     text=ocr_res.text,
                     ocr_used=True,
                     ocr_confidence=ocr_res.confidence,
@@ -181,11 +182,11 @@ def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], 
             )
         return "tiff", pages, True
 
-    ocr_res = run_ocr(img, lang=settings.ocr_language)
+    ocr_res, img_hash = _cached_ocr(img, lang=settings.ocr_language, key_bytes=data)
     pages.append(
         ParsedPage(
             page_no=1,
-            page_hash=_sha256_text(ocr_res.text or "image-1"),
+            page_hash=img_hash,
             text=ocr_res.text,
             ocr_used=True,
             ocr_confidence=ocr_res.confidence,

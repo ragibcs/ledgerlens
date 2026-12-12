@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 import cv2
@@ -49,6 +50,32 @@ def _rotate_gray(gray: np.ndarray, angle_deg: float) -> np.ndarray:
     )
 
 
+def _auto_orient_gray(gray: np.ndarray) -> np.ndarray:
+    """
+    Detect gross 90/180/270-degree page rotation via Tesseract OSD when available.
+    Safe no-op on upright pages or small images where OSD cannot determine orientation.
+    """
+    if pytesseract is None or min(gray.shape[:2]) < 200:
+        return gray
+    try:
+        osd = pytesseract.image_to_osd(gray, config="--psm 0")
+        m_rot = re.search(r"Rotate:\s*(\d+)", osd)
+        m_conf = re.search(r"Orientation confidence:\s*([\d.]+)", osd)
+        if not m_rot:
+            return gray
+        rot = int(m_rot.group(1)) % 360
+        conf = float(m_conf.group(1)) if m_conf else 0.0
+        if rot == 90 and conf >= 2.0:
+            return cv2.rotate(gray, cv2.ROTATE_90_CLOCKWISE)
+        if rot == 180 and conf >= 2.0:
+            return cv2.rotate(gray, cv2.ROTATE_180)
+        if rot == 270 and conf >= 2.0:
+            return cv2.rotate(gray, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    except Exception:
+        return gray
+    return gray
+
+
 def _estimate_skew_angle(gray: np.ndarray, max_angle: float = 12.0) -> float:
     """
     Estimate text baseline skew via horizontal projection-profile variance maximization.
@@ -80,7 +107,6 @@ def _estimate_skew_angle(gray: np.ndarray, max_angle: float = 12.0) -> float:
         return float(np.var(row_sums))
 
     base_score = score_angle(0.0)
-    # Coarse search: -max_angle to +max_angle in 1.0 deg steps
     best_angle = 0.0
     best_score = base_score
     for deg_i in range(int(-max_angle), int(max_angle) + 1):
@@ -122,6 +148,14 @@ def _sharpen_gray(gray: np.ndarray) -> np.ndarray:
     return sharpened
 
 
+def _enhance_contrast_clahe(gray: np.ndarray) -> np.ndarray:
+    """CLAHE local contrast enhancement + mild unsharp mask for uneven lighting or blurred scans."""
+    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+    enhanced = clahe.apply(gray)
+    blurred = cv2.GaussianBlur(enhanced, (0, 0), sigmaX=1.0)
+    return cv2.addWeighted(enhanced, 1.45, blurred, -0.45, 0)
+
+
 def preprocess_image_for_ocr(image: Image.Image) -> np.ndarray:
     """Apply grayscale, upscale, denoise, deskew, and adaptive threshold for poor/rotated scans."""
     gray = _upscale_gray(image, target_min_dim=2400)
@@ -157,10 +191,20 @@ def _tesseract_pass(img_arr: np.ndarray, lang: str, psm: int) -> OcrResult:
     return OcrResult(text=text, confidence=avg_conf)
 
 
+def _quality_score(res: OcrResult) -> float:
+    """Balance mean Tesseract confidence with meaningful alphanumeric content coverage."""
+    alnum = sum(1 for c in res.text if c.isalnum())
+    if alnum == 0:
+        return 0.0
+    coverage = min(1.0, alnum / 80.0)
+    return res.confidence * (0.65 + 0.35 * coverage)
+
+
 def _pick_better(a: OcrResult, b: OcrResult) -> OcrResult:
-    if b.confidence > a.confidence:
+    sa, sb = _quality_score(a), _quality_score(b)
+    if sb > sa:
         return b
-    if b.confidence == a.confidence and len(b.text) > len(a.text):
+    if sb == sa and len(b.text) > len(a.text):
         return b
     return a
 
@@ -168,16 +212,20 @@ def _pick_better(a: OcrResult, b: OcrResult) -> OcrResult:
 def run_ocr(image: Image.Image, lang: str = "eng") -> OcrResult:
     """
     Multi-pass adaptive OCR:
-    1. Clean LANCZOS4-upscaled deskewed grayscale (best for crisp screenshots & clean scans).
+    1. Auto-orient (90/180/270 OSD) + LANCZOS4-upscaled deskewed grayscale.
     2. Unsharp-masked contrast-stretched grayscale (restores blurred/low-DPI scans).
-    3. Denoised + adaptive Gaussian threshold fallback (for shadowed/uneven camera photos).
-    Returns whichever pass achieves the highest genuine Tesseract word confidence.
+    3. CLAHE local contrast enhancement (restores faded/uneven-lit scans).
+    4. Denoised + adaptive Gaussian threshold fallback (noisy camera photos).
+    Returns whichever pass achieves the highest genuine Tesseract quality score.
     """
     if pytesseract is None:
         return OcrResult(text="", confidence=0.0)
 
     try:
-        clean_gray = _deskew_if_needed(_upscale_gray(image, target_min_dim=2400))
+        upscaled = _upscale_gray(image, target_min_dim=2400)
+        oriented = _auto_orient_gray(upscaled)
+        clean_gray = _deskew_if_needed(oriented)
+
         best = _tesseract_pass(clean_gray, lang=lang, psm=6)
         if best.confidence >= 0.94 and len(best.text) >= 40:
             return best
@@ -188,13 +236,19 @@ def run_ocr(image: Image.Image, lang: str = "eng") -> OcrResult:
         if best.confidence >= 0.94 and len(best.text) >= 40:
             return best
 
+        # Pass 3: CLAHE local contrast enhancement
+        clahe_gray = _enhance_contrast_clahe(clean_gray)
+        best = _pick_better(best, _tesseract_pass(clahe_gray, lang=lang, psm=6))
+        if best.confidence >= 0.93 and len(best.text) >= 40:
+            return best
+
         # Try columnar layout PSM 4 on clean & sharpened grayscale
         best = _pick_better(best, _tesseract_pass(clean_gray, lang=lang, psm=4))
         best = _pick_better(best, _tesseract_pass(sharp_gray, lang=lang, psm=4))
         if best.confidence >= 0.90 and len(best.text) >= 40:
             return best
 
-        # Pass 3: denoised + adaptive threshold fallback for uneven lighting / noisy camera photos
+        # Pass 4: denoised + adaptive threshold fallback for uneven lighting / noisy camera photos
         binarized = preprocess_image_for_ocr(image)
         for psm in (6, 4):
             best = _pick_better(best, _tesseract_pass(binarized, lang=lang, psm=psm))

@@ -37,7 +37,7 @@ logger = logging.getLogger("ledgerlens.processing")
 
 app = FastAPI(
     title="Ledgerlens Processing Service",
-    version="3.5.0",
+    version="2.0.0",
     description="High-performance document parsing, OCR, multi-LLM extraction, grounding verification, and embeddings.",
 )
 

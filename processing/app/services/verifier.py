@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -25,6 +26,8 @@ ISO_CURRENCIES: set[str] = _load_iso4217()
 
 DATE_FORMATS = (
     "%Y-%m-%d",
+    "%d.%m.%Y",
+    "%Y.%m.%d",
     "%d-%m-%Y",
     "%m/%d/%Y",
     "%d/%m/%Y",
@@ -32,14 +35,38 @@ DATE_FORMATS = (
     "%d %B %Y",
     "%b %d, %Y",
     "%B %d, %Y",
+    "%b %d %Y",
+    "%B %d %Y",
     "%Y/%m/%d",
 )
 
 AMBIGUOUS_NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$")
 
+# Matches US (1,234.50), European (1.234,50), space-grouped (1 234,50), and plain decimals (480.00 / 480,00)
+MONEY_TOKEN_RE = re.compile(r"-?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,4})?|-?\d+(?:[.,]\d{1,4})?")
+
+
+def normalize_document_text(text: str) -> str:
+    """Normalize Unicode ligatures, NBSP, smart dashes/quotes, and zero-width characters."""
+    if not text:
+        return ""
+    out = unicodedata.normalize("NFKC", text)
+    out = (
+        out.replace("\u00a0", " ")
+        .replace("\u200b", "")
+        .replace("\ufeff", "")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+    )
+    return out
+
 
 def is_ambiguous_date(raw: str | None) -> bool:
-    """Return True when a numeric date like 03/04/2025 could be either DD/MM/YYYY or MM/DD/YYYY."""
+    """Return True when a slash/hyphen numeric date like 03/04/2025 could be either DD/MM/YYYY or MM/DD/YYYY."""
     if not raw:
         return False
     m = AMBIGUOUS_NUMERIC_DATE_RE.match(str(raw).strip())
@@ -50,23 +77,32 @@ def is_ambiguous_date(raw: str | None) -> bool:
 
 
 def normalize_decimal_str(raw: str | None) -> str | None:
-    """Strictly convert monetary string to canonical Decimal string (never float)."""
+    """Strictly convert monetary string (US or European format) to canonical Decimal string (never float)."""
     if raw is None:
         return None
-    cleaned = re.sub(r"[^\d.\-,]", "", str(raw).strip())
+    s = str(raw).strip()
+    # Handle European space-grouped thousands like "1 234,50"
+    s = re.sub(r"(?<=\d)\s+(?=\d{3}\b)", "", s)
+    cleaned = re.sub(r"[^\d.\-,]", "", s)
     if not cleaned:
         return None
     if "," in cleaned and "." in cleaned:
         if cleaned.rfind(",") > cleaned.rfind("."):
+            # European format: 1.234,50
             cleaned = cleaned.replace(".", "").replace(",", ".")
         else:
+            # US/UK format: 1,234.50
             cleaned = cleaned.replace(",", "")
     elif "," in cleaned:
         parts = cleaned.split(",")
-        if len(parts[-1]) == 2:
+        if len(parts) == 2 and len(parts[-1]) in (1, 2, 4):
+            # European decimal comma (e.g. 480,50 or 12,5)
             cleaned = cleaned.replace(",", ".")
         else:
             cleaned = cleaned.replace(",", "")
+    elif cleaned.count(".") > 1:
+        # Multiple dots as European thousands separators (e.g. 1.234.567)
+        cleaned = cleaned.replace(".", "")
     try:
         dec = Decimal(cleaned)
         if not dec.is_finite():
@@ -79,9 +115,9 @@ def normalize_decimal_str(raw: str | None) -> str | None:
 def normalize_date_str(raw: str | None) -> str | None:
     if not raw:
         return None
-    val = str(raw).strip()
+    val = normalize_document_text(str(raw)).strip()
     if is_ambiguous_date(val):
-        # LL-G02: Never silently guess US vs EU order on ambiguous numeric dates
+        # Never silently guess US vs EU order on ambiguous slash/hyphen numeric dates
         return val
     val_clean = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", val, flags=re.IGNORECASE)
     for fmt in DATE_FORMATS:
@@ -95,7 +131,7 @@ def normalize_date_str(raw: str | None) -> str | None:
 
 
 def _collapse(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().lower()
+    return re.sub(r"\s+", " ", normalize_document_text(text)).strip().lower()
 
 
 def _money_in_text(target_decimal: str, haystack: str) -> bool:
@@ -103,7 +139,8 @@ def _money_in_text(target_decimal: str, haystack: str) -> bool:
         target = Decimal(target_decimal)
     except InvalidOperation:
         return False
-    for match in re.findall(r"-?\d[\d,]*(?:\.\d+)?", haystack):
+    norm_haystack = normalize_document_text(haystack)
+    for match in MONEY_TOKEN_RE.findall(norm_haystack):
         cand = normalize_decimal_str(match)
         if cand is not None:
             try:
@@ -128,7 +165,7 @@ def _is_grounded(
     value: str, source_snippet: str | None, full_text: str, is_money: bool = False
 ) -> bool:
     """
-    LL-G01 Strict Grounding:
+    Strict Grounding:
     1. If a source_snippet is provided, it MUST exist in full_text AND contain the value.
     2. If no snippet is provided, the value itself MUST match in full_text with boundary/min-length rules.
     """
@@ -153,7 +190,7 @@ def calibrate_confidence(
     math_consistent: bool = True,
 ) -> float:
     """
-    LL-G06: Calibrate final field confidence from extractor score, grounding verification,
+    Calibrate final field confidence from extractor score, grounding verification,
     OCR confidence, and arithmetic cross-check agreement.
     """
     if not grounded:
@@ -171,19 +208,59 @@ def verify_and_normalize_extraction(
     ocr_confidence: float = 1.0,
 ) -> tuple[ExtractionContract, list[str]]:
     """
-    Enforce strict grounding and exact-Decimal invariants:
+    Enforce strict grounding and exact-Decimal invariants across all V2.0 fields:
     - Never allow hallucinated values not strictly grounded in both snippet and source_text.
+    - Support European decimals (1.234,50) and dot dates (DD.MM.YYYY).
     - Reject single-character IDs, ungrounded bogus currencies, and hallucinated line items.
-    - Flag ambiguous numeric dates (e.g. 03/04/2025) with low confidence instead of silently guessing.
+    - Flag ambiguous slash/hyphen numeric dates (e.g. 03/04/2025) with low confidence.
     - Normalize all money fields using Decimal.
     """
     unverified: list[str] = []
 
-    money_fields = ("subtotal", "tax", "total")
-    text_fields = ("invoice_number", "invoice_date", "supplier_name", "customer_name", "currency")
+    money_fields = ("subtotal", "discount", "tax", "total")
+    date_fields = ("invoice_date", "due_date")
+    text_fields = (
+        "invoice_number",
+        "supplier_name",
+        "supplier_address",
+        "customer_name",
+        "customer_address",
+        "currency",
+        "payment_info",
+    )
+
+    for name in date_fields:
+        field: ExtractedField = getattr(contract, name)
+        if field.value is None or not str(field.value).strip():
+            field.value = None
+            field.confidence = 0.0
+            field.source = None
+            continue
+        val = str(field.value).strip()
+        raw_for_ambiguity = field.source or val
+        ambiguous = is_ambiguous_date(raw_for_ambiguity) or is_ambiguous_date(val)
+        normalized_date = normalize_date_str(val)
+        snip_ok = bool(field.source and _collapse(field.source) in _collapse(source_text))
+        val_ok = _token_in_text(val, source_text, min_len=6) or (
+            normalized_date is not None and _token_in_text(normalized_date, source_text, min_len=6)
+        )
+        if not (snip_ok or val_ok):
+            unverified.append(name)
+            field.value = None
+            field.confidence = 0.0
+            field.source = None
+        elif ambiguous:
+            field.value = val
+            field.confidence = min(field.confidence, 0.45)
+        elif normalized_date is None:
+            field.source = field.source or val
+            field.value = None
+            field.confidence = min(field.confidence, 0.35)
+        else:
+            field.value = normalized_date
 
     for name in text_fields:
-        field: ExtractedField = getattr(contract, name)
+        field = getattr(contract, name)
         if field.value is None or not str(field.value).strip():
             field.value = None
             field.confidence = 0.0
@@ -191,36 +268,10 @@ def verify_and_normalize_extraction(
             continue
 
         val = str(field.value).strip()
-        if name == "invoice_date":
-            raw_for_ambiguity = field.source or val
-            ambiguous = is_ambiguous_date(raw_for_ambiguity) or is_ambiguous_date(val)
-            normalized_date = normalize_date_str(val)
-            # Check raw source or normalized date is in document
-            snip_ok = bool(field.source and _collapse(field.source) in _collapse(source_text))
-            val_ok = _token_in_text(val, source_text, min_len=6) or (
-                normalized_date is not None
-                and _token_in_text(normalized_date, source_text, min_len=6)
-            )
-            if not (snip_ok or val_ok):
-                unverified.append(name)
-                field.value = None
-                field.confidence = 0.0
-                field.source = None
-            elif ambiguous:
-                field.value = val
-                field.confidence = min(field.confidence, 0.45)
-            elif normalized_date is None:
-                # LL-N03: Never emit an invalid calendar date (e.g. 2026-13-70) to Postgres DATE
-                field.source = field.source or val
-                field.value = None
-                field.confidence = min(field.confidence, 0.35)
-            else:
-                field.value = normalized_date
-        elif name == "currency":
+        if name == "currency":
             code = val.upper()
             if code in ISO_CURRENCIES:
-                sym_map = {"EUR": "€", "GBP": "£", "BDT": "৳"}
-                # '$' is ambiguous across USD/CAD/AUD/SGD/HKD — require explicit ISO code or unambiguous symbol
+                sym_map = {"EUR": "€", "GBP": "£", "BDT": "৳", "INR": "₹", "JPY": "¥"}
                 code_grounded = _is_grounded(code, field.source, source_text)
                 sym_grounded = code in sym_map and sym_map[code] in source_text
                 usd_dollar_only = (
@@ -236,7 +287,6 @@ def verify_and_normalize_extraction(
                 else:
                     field.value = code
             else:
-                # LL-G01: Never keep ungrounded bogus currencies (e.g. XYZ with source "whatever")
                 if not _is_grounded(val, field.source, source_text):
                     unverified.append(name)
                     field.value = None
@@ -276,7 +326,7 @@ def verify_and_normalize_extraction(
         else:
             field.value = norm
 
-    # LL-G01: Ground every line item — drop hallucinated rows whose description & amount are absent from source_text
+    # Ground every line item — drop hallucinated rows whose description & amount are absent from source_text
     verified_items: list[LineItemContract] = []
     for idx, item in enumerate(contract.line_items):
         item.quantity = normalize_decimal_str(item.quantity) if item.quantity is not None else None

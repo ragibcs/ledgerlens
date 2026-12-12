@@ -22,12 +22,17 @@ class LineItemContract(BaseModel):
 class ExtractionContract(BaseModel):
     invoice_number: ExtractedField = Field(default_factory=ExtractedField)
     invoice_date: ExtractedField = Field(default_factory=ExtractedField)
+    due_date: ExtractedField = Field(default_factory=ExtractedField)
     supplier_name: ExtractedField = Field(default_factory=ExtractedField)
+    supplier_address: ExtractedField = Field(default_factory=ExtractedField)
     customer_name: ExtractedField = Field(default_factory=ExtractedField)
+    customer_address: ExtractedField = Field(default_factory=ExtractedField)
     subtotal: ExtractedField = Field(default_factory=ExtractedField)
+    discount: ExtractedField = Field(default_factory=ExtractedField)
     tax: ExtractedField = Field(default_factory=ExtractedField)
     total: ExtractedField = Field(default_factory=ExtractedField)
     currency: ExtractedField = Field(default_factory=ExtractedField)
+    payment_info: ExtractedField = Field(default_factory=ExtractedField)
     line_items: list[LineItemContract] = Field(default_factory=list)
 
 
@@ -86,6 +91,7 @@ class RuntimeLlmConfig(BaseModel):
     openai_compatible_base_url: str | None = None
     openai_compatible_api_key: str | None = None
     openai_compatible_model: str | None = None
+    ocr_language: str | None = None
 
 
 class ExtractRequest(BaseModel):
