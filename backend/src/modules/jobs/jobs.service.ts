@@ -8,6 +8,7 @@ import { ParsedPagePayload, ProcessingClient, ProcessingClientError } from '../.
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
 import { DatabaseService } from '../../database/database.service';
 import { SearchService } from '../search/search.service';
+import { SettingsService } from '../settings/settings.service';
 import { isValidIsoDate } from '../validation/validation.engine';
 import { ValidationService } from '../validation/validation.service';
 import { ExtractionInput } from '../validation/validation.types';
@@ -134,6 +135,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     private readonly searchService: SearchService,
     private readonly logger: StructuredLogger,
     @Optional() processingClient?: ProcessingClient,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {
     this.processing = processingClient ?? new ProcessingClient(config);
   }
@@ -891,6 +893,10 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
             ? Number((ocrConfs.reduce((a, b) => a + b, 0) / ocrConfs.length).toFixed(4))
             : 1.0;
 
+        const runtimeConfig = this.settingsService
+          ? await this.settingsService.getRuntimeConfig().catch(() => undefined)
+          : undefined;
+
         for (const seg of segments) {
           const extData = await this.processing.extract(
             {
@@ -901,6 +907,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
               model: model || undefined,
               force_extract: Boolean(forceExtract),
               ocr_confidence: meanOcrConf,
+              ...(runtimeConfig ? { runtime_config: runtimeConfig } : {}),
             },
             requestId,
           );

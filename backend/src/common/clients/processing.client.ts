@@ -47,6 +47,41 @@ export interface EmbedResponse {
   vectors: number[][];
 }
 
+export interface RuntimeLlmConfig {
+  llm_provider?: string;
+  llm_fallback_order?: string;
+  embedding_provider?: string;
+  anthropic_api_key?: string;
+  anthropic_model?: string;
+  openai_api_key?: string;
+  openai_model?: string;
+  gemini_api_key?: string;
+  gemini_model?: string;
+  groq_api_key?: string;
+  groq_model?: string;
+  openai_compatible_base_url?: string;
+  openai_compatible_api_key?: string;
+  openai_compatible_model?: string;
+}
+
+export interface ProvidersInfoResponse {
+  active_provider: string;
+  fallback_order: string[];
+  providers: Array<{
+    provider: string;
+    configured: boolean;
+    default_model: string;
+  }>;
+}
+
+export interface TestProviderResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latency_ms: number;
+  message: string;
+}
+
 export class ProcessingClientError extends Error {
   readonly status: number;
   readonly endpoint: string;
@@ -200,6 +235,7 @@ export class ProcessingClient {
       model?: string;
       force_extract?: boolean;
       ocr_confidence?: number;
+      runtime_config?: RuntimeLlmConfig;
     },
     requestId?: string,
   ): Promise<ExtractResponse> {
@@ -217,6 +253,7 @@ export class ProcessingClient {
       document_id?: string;
       texts: string[];
       input_type?: 'passage' | 'query';
+      runtime_config?: RuntimeLlmConfig;
     },
     requestId?: string,
   ): Promise<EmbedResponse> {
@@ -227,5 +264,30 @@ export class ProcessingClient {
       signal: AbortSignal.timeout(30_000),
     });
     return this.handleResponse<EmbedResponse>('/embed', resp);
+  }
+
+  async providers(requestId?: string): Promise<ProvidersInfoResponse> {
+    const resp = await fetch(`${this.baseUrl}/providers`, {
+      headers: this.buildHeaders({}, requestId),
+      signal: AbortSignal.timeout(5_000),
+    });
+    return this.handleResponse<ProvidersInfoResponse>('/providers', resp);
+  }
+
+  async testProvider(
+    payload: {
+      provider: string;
+      model?: string;
+      runtime_config?: RuntimeLlmConfig;
+    },
+    requestId?: string,
+  ): Promise<TestProviderResponse> {
+    const resp = await fetch(`${this.baseUrl}/test-provider`, {
+      method: 'POST',
+      headers: this.buildHeaders({ 'content-type': 'application/json' }, requestId),
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30_000),
+    });
+    return this.handleResponse<TestProviderResponse>('/test-provider', resp);
   }
 }

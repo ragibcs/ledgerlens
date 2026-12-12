@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ProcessingClient } from '../../common/clients/processing.client';
 import { DatabaseService } from '../../database/database.service';
 import { StructuredLogger } from '../../common/logger/structured-logger.service';
+import { SettingsService } from '../settings/settings.service';
 
 export interface SearchQuery {
   q?: string;
@@ -23,6 +24,7 @@ export class SearchService {
     private readonly config: ConfigService,
     private readonly logger: StructuredLogger,
     @Optional() processingClient?: ProcessingClient,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {
     this.processing = processingClient ?? new ProcessingClient(config);
   }
@@ -83,10 +85,14 @@ export class SearchService {
     let vectors: number[][] = [];
     let dimension = 384;
     try {
+      const runtimeConfig = this.settingsService
+        ? await this.settingsService.getRuntimeConfig().catch(() => undefined)
+        : undefined;
       const data = await this.processing.embed({
         document_id: documentId,
         texts: chunks.map((c) => c.text),
         input_type: 'passage',
+        ...(runtimeConfig ? { runtime_config: runtimeConfig } : {}),
       });
       dimension = data.dimension;
       vectors = data.vectors;
@@ -264,7 +270,14 @@ export class SearchService {
     const col = this.config.get<string>('qdrantCollection') || 'ledgerlight_chunks';
 
     try {
-      const embData = await this.processing.embed({ texts: [q], input_type: 'query' });
+      const runtimeConfig = this.settingsService
+        ? await this.settingsService.getRuntimeConfig().catch(() => undefined)
+        : undefined;
+      const embData = await this.processing.embed({
+        texts: [q],
+        input_type: 'query',
+        ...(runtimeConfig ? { runtime_config: runtimeConfig } : {}),
+      });
       const vector = embData.vectors[0];
       if (!vector) return { hits: [], degraded: false };
 

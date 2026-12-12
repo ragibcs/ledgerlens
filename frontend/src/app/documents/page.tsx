@@ -3,13 +3,13 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, RefreshCw, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCheck, Download, RefreshCw, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/ToastProvider';
-import { apiFetch, DocumentItem } from '@/lib/api';
+import { apiFetch, DocumentItem, getExportUrl } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 
 const STATUS_TABS = [
@@ -67,6 +67,8 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
   const [reprocessingId, setReprocessingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; filename: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmBulkApprove, setConfirmBulkApprove] = useState(false);
+  const [bulkApproving, setBulkApproving] = useState(false);
 
   const reqSeqRef = useRef(0);
 
@@ -186,6 +188,29 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
     }
   };
 
+  const handleBulkApprove = async () => {
+    setBulkApproving(true);
+    try {
+      const res = await apiFetch<{ approved?: number; count?: number }>('/documents/bulk-approve', {
+        method: 'POST',
+      });
+      const n = res.approved ?? res.count ?? 0;
+      setConfirmBulkApprove(false);
+      pushToast({
+        tone: 'ok',
+        message:
+          n > 0
+            ? `Bulk approved ${n} clean invoice${n === 1 ? '' : 's'}.`
+            : 'No clean completed invoices waiting for bulk approval.',
+      });
+      load();
+    } catch (err) {
+      pushToast({ tone: 'er', message: `Bulk approve failed: ${(err as Error).message}` });
+    } finally {
+      setBulkApproving(false);
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const startRow = total === 0 ? 0 : (page - 1) * limit + 1;
   const endRow = Math.min(total, page * limit);
@@ -237,11 +262,35 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
               Clear filters
             </button>
           )}
-          {
-            <Link href="/upload" className="ll-btn ll-btn-primary h-11">
-              + Add files
-            </Link>
-          }
+          <button
+            type="button"
+            onClick={() => setConfirmBulkApprove(true)}
+            className="ll-btn h-11 text-xs"
+            title="Approve all completed invoices with zero open validation errors"
+          >
+            <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            Bulk approve
+          </button>
+          <a
+            href={getExportUrl('csv')}
+            download
+            className="ll-btn h-11 text-xs"
+            title="Export approved invoices as CSV"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            Export CSV
+          </a>
+          <a
+            href={getExportUrl('json')}
+            download
+            className="ll-btn h-11 text-xs"
+            title="Export approved invoices as JSON"
+          >
+            JSON
+          </a>
+          <Link href="/upload" className="ll-btn ll-btn-primary h-11">
+            + Add files
+          </Link>
         </div>
       </header>
 
@@ -437,6 +486,17 @@ function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number
         busy={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkApprove}
+        title="Bulk approve all clean documents?"
+        description="This approves every completed invoice that has zero open validation issues. Documents with warnings, errors, or missing fields remain in review."
+        confirmLabel="Approve clean documents"
+        cancelLabel="Cancel"
+        busy={bulkApproving}
+        onConfirm={handleBulkApprove}
+        onCancel={() => setConfirmBulkApprove(false)}
       />
     </div>
   );

@@ -1,7 +1,9 @@
 {
-  "name": "ledgerlight-backend",
-  "version": "3.4.0",
-  "description": "Ledgerlight NestJS REST API, BullMQ workers, Decimal validation engine, and hybrid search",
+  "name": "ledgerlens-backend",
+  "version": "3.5.0",
+  "description": "Ledgerlens NestJS REST API, BullMQ workers, encrypted LLM settings, Decimal validation engine, and hybrid search",
+  "author": "Ragib Hasan <hasan2305101775@diu.edu.bd>",
+  "homepage": "https://github.com/ragibcs/ledgerlenslens",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {

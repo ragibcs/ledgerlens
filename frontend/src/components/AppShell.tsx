@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
-import { FileText, History, LayoutGrid, Search, Upload } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { FileText, History, LayoutGrid, Search, Settings, Star, Upload } from 'lucide-react';
+import { apiFetch, GITHUB_REPO_URL } from '@/lib/api';
+import { OnboardingModal } from '@/components/OnboardingModal';
 import { ThemeCycleButton, ThemeToggle } from '@/components/ThemeProvider';
 
 const NAV_ITEMS = [
@@ -13,6 +14,7 @@ const NAV_ITEMS = [
   { href: '/documents', label: 'Documents', mobileLabel: 'Docs', icon: FileText },
   { href: '/search', label: 'Search', mobileLabel: 'Search', icon: Search },
   { href: '/jobs', label: 'Jobs', mobileLabel: 'Jobs', icon: History },
+  { href: '/settings', label: 'Settings', mobileLabel: 'Settings', icon: Settings },
 ];
 
 function BrandMark({ size }: { size: number }) {
@@ -103,11 +105,22 @@ export function AppShell({
 
       {/* Mobile Top Bar */}
       <header className="md:hidden h-[60px] px-4 flex items-center justify-between bg-paper/95 backdrop-blur-sm border-b border-line sticky top-0 z-30">
-        <Link href="/" className="flex items-center gap-2.5 min-h-[44px]" aria-label="Ledgerlight home">
+        <Link href="/" className="flex items-center gap-2.5 min-h-[44px]" aria-label="Ledgerlens home">
           <BrandMark size={28} />
-          <span className="font-display font-semibold text-xl tracking-tight">Ledgerlight</span>
+          <span className="font-display font-semibold text-xl tracking-tight">Ledgerlens</span>
         </Link>
-        <ThemeToggle compact />
+        <div className="flex items-center gap-2">
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 h-9 px-2.5 rounded-btn border border-line bg-card text-xs font-medium text-ink hover:bg-hover"
+          >
+            <Star className="w-3.5 h-3.5 text-highlighter fill-highlighter" aria-hidden="true" />
+            <span>Star</span>
+          </a>
+          <ThemeToggle compact />
+        </div>
       </header>
 
       {/* Desktop Sidebar: 72px icon rail on Review, 232px full sidebar elsewhere */}
@@ -122,12 +135,12 @@ export function AppShell({
           className={`flex items-center gap-2.5 rounded-btn transition-opacity hover:opacity-90 ${
             collapsed ? 'justify-center pb-6 pt-1' : 'px-1.5 pb-6 pt-1'
           }`}
-          title="Ledgerlight"
-          aria-label="Ledgerlight Home"
+          title="Ledgerlens"
+          aria-label="Ledgerlens Home"
         >
           <BrandMark size={32} />
           {!collapsed && (
-            <span className="font-display font-semibold text-[22px] tracking-tight">Ledgerlight</span>
+            <span className="font-display font-semibold text-[22px] tracking-tight">Ledgerlens</span>
           )}
         </Link>
 
@@ -203,12 +216,38 @@ export function AppShell({
           )}
 
           {collapsed ? (
-            <ThemeCycleButton onDark />
+            <>
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Star Ledgerlens on GitHub"
+                aria-label="Star Ledgerlens on GitHub"
+                className="w-10 h-10 rounded-btn bg-white/[0.06] hover:bg-ledgerActive flex items-center justify-center text-highlighter transition-colors"
+              >
+                <Star className="w-4 h-4 fill-highlighter" aria-hidden="true" />
+              </a>
+              <ThemeCycleButton onDark />
+            </>
           ) : (
-            <div className="flex items-center justify-between gap-2 px-0.5">
-              <ThemeToggle compact onDark />
-              <span className="font-mono text-[11px] text-sideFg/70">v3.4</span>
-            </div>
+            <>
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-btn bg-white/[0.06] hover:bg-ledgerActive border border-white/10 text-xs font-medium text-white transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Star className="w-3.5 h-3.5 text-highlighter fill-highlighter" aria-hidden="true" />
+                  <span>Star on GitHub</span>
+                </span>
+                <span className="font-mono text-[10px] text-sideFg/80">ragibcs ↗</span>
+              </a>
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <ThemeToggle compact onDark />
+                <span className="font-mono text-[11px] text-sideFg/70">v3.5</span>
+              </div>
+            </>
           )}
         </div>
       </aside>
@@ -221,6 +260,8 @@ export function AppShell({
       >
         {children}
       </main>
+
+      <OnboardingModal />
 
       {/* Mobile Bottom Navigation Bar */}
       <nav

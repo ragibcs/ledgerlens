@@ -8,86 +8,86 @@
    ------------------------------------------------------------------------------------------------ */
 :root {
   color-scheme: light;
-  --paper: 245 240 230;
-  --card: 255 252 246;
+  --paper: 247 244 236;
+  --card: 255 253 249;
   --field: 255 255 255;
-  --chip: 237 229 211;
-  --line: 227 218 200;
-  --line-strong: 205 191 159;
-  --ink: 23 32 28;
-  --ink2: 74 84 78;
-  --mute: 90 98 89;
-  --side: 22 32 27;
-  --side-active: 38 51 44;
-  --side-fg: 207 200 181;
-  --hl: 246 201 69;
-  --on-hl: 22 32 27;
+  --chip: 237 231 217;
+  --line: 224 216 198;
+  --line-strong: 196 184 156;
+  --ink: 18 29 25;
+  --ink2: 64 78 72;
+  --mute: 84 96 90;
+  --side: 16 26 22;
+  --side-active: 31 46 39;
+  --side-fg: 212 208 194;
+  --hl: 245 196 58;
+  --on-hl: 18 29 25;
 
-  --ok: 31 107 82;
-  --okb: 220 235 221;
-  --wn: 122 67 4;
-  --wnb: 251 231 189;
-  --wn-strong: 74 42 3;
-  --wn-mid: 111 63 5;
-  --wn-edge: 235 200 120;
-  --er: 168 50 31;
-  --erb: 247 217 208;
-  --er-strong: 90 26 13;
+  --ok: 21 107 79;
+  --okb: 218 238 228;
+  --wn: 122 65 4;
+  --wnb: 253 234 192;
+  --wn-strong: 74 40 3;
+  --wn-mid: 109 61 5;
+  --wn-edge: 234 198 118;
+  --er: 166 43 26;
+  --erb: 250 220 212;
+  --er-strong: 88 23 12;
   --on-er: 255 255 255;
-  --in: 43 85 154;
-  --inb: 220 230 245;
+  --in: 33 78 156;
+  --inb: 220 232 248;
 
-  --hatch-a: 247 217 208;
-  --hatch-b: 251 234 228;
-  --hover: 239 233 220;
-  --scrim: 23 32 28;
+  --hatch-a: 250 220 212;
+  --hatch-b: 253 236 230;
+  --hover: 241 236 224;
+  --scrim: 18 29 25;
 
   --radius-card: 18px;
   --radius-btn: 12px;
-  --shadow-card: 0 1px 2px rgba(23, 32, 28, 0.04), 0 4px 12px rgba(23, 32, 28, 0.03);
-  --shadow-card-hover: 0 4px 16px rgba(23, 32, 28, 0.08);
+  --shadow-card: 0 1px 2px rgba(18, 29, 25, 0.05), 0 6px 18px rgba(18, 29, 25, 0.04);
+  --shadow-card-hover: 0 6px 22px rgba(18, 29, 25, 0.09);
   --duration-fast: 150ms;
   --duration-base: 200ms;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: 15 21 18;
-  --card: 24 33 28;
-  --field: 17 24 20;
-  --chip: 35 46 39;
-  --line: 44 56 49;
-  --line-strong: 66 82 72;
-  --ink: 242 237 224;
-  --ink2: 197 203 192;
-  --mute: 160 169 159;
-  --side: 10 15 12;
-  --side-active: 30 42 36;
-  --side-fg: 207 200 181;
+  --paper: 11 17 15;
+  --card: 19 28 24;
+  --field: 13 20 17;
+  --chip: 30 42 36;
+  --line: 40 54 47;
+  --line-strong: 64 84 74;
+  --ink: 244 240 230;
+  --ink2: 196 205 197;
+  --mute: 156 169 160;
+  --side: 8 13 11;
+  --side-active: 26 39 33;
+  --side-fg: 212 208 194;
   --hl: 246 201 69;
-  --on-hl: 22 32 27;
+  --on-hl: 16 26 22;
 
-  --ok: 111 203 159;
-  --okb: 22 52 42;
-  --wn: 240 185 85;
-  --wnb: 58 42 14;
-  --wn-strong: 251 231 189;
-  --wn-mid: 240 207 138;
-  --wn-edge: 107 74 18;
-  --er: 242 139 119;
-  --erb: 62 26 20;
-  --er-strong: 247 217 208;
-  --on-er: 42 13 7;
-  --in: 141 177 238;
-  --inb: 23 42 71;
+  --ok: 108 214 166;
+  --okb: 18 48 38;
+  --wn: 245 191 92;
+  --wnb: 54 39 13;
+  --wn-strong: 253 234 192;
+  --wn-mid: 245 211 142;
+  --wn-edge: 109 76 18;
+  --er: 245 142 122;
+  --erb: 60 24 19;
+  --er-strong: 250 220 212;
+  --on-er: 40 12 7;
+  --in: 146 184 245;
+  --inb: 20 40 70;
 
-  --hatch-a: 62 26 20;
-  --hatch-b: 76 34 26;
-  --hover: 32 43 37;
+  --hatch-a: 60 24 19;
+  --hatch-b: 76 32 25;
+  --hover: 28 40 34;
   --scrim: 0 0 0;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
-  --shadow-card-hover: 0 4px 18px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.42), 0 6px 18px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 8px 26px rgba(0, 0, 0, 0.52);
 }
 
 html {

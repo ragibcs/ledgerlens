@@ -71,6 +71,23 @@ class DocumentSegment(BaseModel):
     text: str
 
 
+class RuntimeLlmConfig(BaseModel):
+    llm_provider: str | None = None
+    llm_fallback_order: str | None = None
+    embedding_provider: str | None = None
+    anthropic_api_key: str | None = None
+    anthropic_model: str | None = None
+    openai_api_key: str | None = None
+    openai_model: str | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str | None = None
+    groq_api_key: str | None = None
+    groq_model: str | None = None
+    openai_compatible_base_url: str | None = None
+    openai_compatible_api_key: str | None = None
+    openai_compatible_model: str | None = None
+
+
 class ExtractRequest(BaseModel):
     document_id: str | None = None
     job_id: str | None = None
@@ -79,6 +96,7 @@ class ExtractRequest(BaseModel):
     model: str | None = None
     force_extract: bool = False
     ocr_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    runtime_config: RuntimeLlmConfig | None = None
 
 
 class ExtractResponse(BaseModel):
@@ -100,9 +118,24 @@ class EmbedRequest(BaseModel):
     texts: list[str]
     document_id: str | None = None
     input_type: Literal["passage", "query"] = "passage"
+    runtime_config: RuntimeLlmConfig | None = None
 
 
 class EmbedResponse(BaseModel):
     provider: str
     dimension: int
     vectors: list[list[float]]
+
+
+class TestProviderRequest(BaseModel):
+    provider: str
+    model: str | None = None
+    runtime_config: RuntimeLlmConfig | None = None
+
+
+class TestProviderResponse(BaseModel):
+    ok: bool
+    provider: str
+    model: str
+    latency_ms: int
+    message: str

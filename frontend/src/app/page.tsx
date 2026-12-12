@@ -100,7 +100,7 @@ function DashboardContent({
     <div className="px-4 md:px-10 py-6 md:py-8 max-w-[1220px] mx-auto space-y-5">
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="ll-lbl">Ledgerlight · Overview</div>
+          <div className="ll-lbl">Ledgerlens · Overview</div>
           <h1 className="font-display font-semibold text-3xl md:text-4xl mt-1 leading-tight">
             {unavailable ? 'Workspace metrics temporarily unavailable.' : formatReviewHeadline(reviewCount)}
           </h1>

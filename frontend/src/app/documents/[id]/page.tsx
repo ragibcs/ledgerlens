@@ -1428,32 +1428,75 @@ function DocumentReviewContent() {
                       iss.code === 'TOTAL_MISMATCH' && typeof iss.details?.expected_total === 'string'
                         ? formatDecimalString(iss.details.expected_total, 2).replace(/,/g, '')
                         : null;
+                    const isCrossDoc = iss.code === 'CROSS_DOC_MISMATCH';
+                    const matchedDocId =
+                      isCrossDoc && typeof iss.details?.other_document_id === 'string'
+                        ? iss.details.other_document_id
+                        : isCrossDoc && typeof iss.details?.matched_document_id === 'string'
+                          ? iss.details.matched_document_id
+                          : null;
+                    const currentVal =
+                      isCrossDoc && iss.details?.current_total !== undefined
+                        ? String(iss.details.current_total)
+                        : isCrossDoc && iss.details?.current_value !== undefined
+                          ? String(iss.details.current_value)
+                          : null;
+                    const otherVal =
+                      isCrossDoc && iss.details?.other_total !== undefined
+                        ? String(iss.details.other_total)
+                        : isCrossDoc && iss.details?.matched_value !== undefined
+                          ? String(iss.details.matched_value)
+                          : null;
                     return (
                       <div
                         key={iss.id}
-                        className={`p-3 rounded-btn text-xs flex flex-col sm:flex-row sm:items-center gap-2.5 ${
+                        className={`p-3 rounded-btn text-xs space-y-2 ${
                           iss.severity === 'error' ? 'bg-er-bg text-er-strong' : 'bg-wn-bg text-wn-strong'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-field font-mono font-semibold shrink-0 self-start sm:self-center">
-                          <AlertTriangle className="w-3 h-3" />
-                          {iss.code}
-                        </span>
-                        <div className="flex-1 leading-relaxed">{iss.message}</div>
-                        {expectedTotal && (
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() =>
-                              saveFields(
-                                { total: expectedTotal },
-                                `Quick-fix TOTAL_MISMATCH to ${expectedTotal}`,
-                              )
-                            }
-                            className="ll-btn ll-btn-primary h-8 px-3 text-xs shrink-0"
-                          >
-                            Use {expectedTotal}
-                          </button>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                          <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-field font-mono font-semibold shrink-0 self-start sm:self-center">
+                            <AlertTriangle className="w-3 h-3" />
+                            {iss.code}
+                          </span>
+                          <div className="flex-1 leading-relaxed">{iss.message}</div>
+                          {expectedTotal && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() =>
+                                saveFields(
+                                  { total: expectedTotal },
+                                  `Quick-fix TOTAL_MISMATCH to ${expectedTotal}`,
+                                )
+                              }
+                              className="ll-btn ll-btn-primary h-8 px-3 text-xs shrink-0"
+                            >
+                              Use {expectedTotal}
+                            </button>
+                          )}
+                        </div>
+                        {isCrossDoc && (currentVal || otherVal || matchedDocId) && (
+                          <div className="rounded-lg bg-field/80 border border-line p-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center text-[11px] text-ink">
+                            <div>
+                              <span className="ll-lbl block">This document</span>
+                              <span className="font-mono ll-num font-semibold">{currentVal || '—'}</span>
+                            </div>
+                            <div>
+                              <span className="ll-lbl block">Cross-checked peer</span>
+                              <span className="font-mono ll-num font-semibold text-er">{otherVal || '—'}</span>
+                            </div>
+                            {matchedDocId && (
+                              <div className="sm:text-right">
+                                <Link
+                                  href={`/documents/${matchedDocId}`}
+                                  className="ll-btn h-7 px-2.5 text-[11px]"
+                                >
+                                  Inspect peer doc →
+                                </Link>
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     );

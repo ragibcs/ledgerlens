@@ -117,10 +117,50 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return res.json() as Promise<T>;
 }
 
+export const GITHUB_REPO_URL = 'https://github.com/ragibcs/ledgerlenslens';
+
+export type LlmProviderId =
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'groq'
+  | 'openai_compatible'
+  | 'heuristic';
+
+export interface PublicProviderStatus {
+  id: LlmProviderId;
+  configured: boolean;
+  source: 'ui' | 'env' | 'builtin' | 'none';
+  maskedKey: string | null;
+  model: string;
+  baseUrl?: string | null;
+}
+
+export interface PublicLlmSettings {
+  defaultProvider: 'auto' | LlmProviderId;
+  fallbackOrder: LlmProviderId[];
+  embeddingProvider: 'local_hash' | 'openai' | 'gemini' | 'openai_compatible';
+  onboardingCompleted: boolean;
+  providers: PublicProviderStatus[];
+  updatedAt: string | null;
+}
+
+export interface TestProviderResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latency_ms: number;
+  message: string;
+}
+
 export function getFileUrl(documentId: string): string {
   return `${API_BASE}/documents/${documentId}/file`;
 }
 
 export function getEventsUrl(documentId: string): string {
   return `${API_BASE}/documents/${documentId}/events`;
+}
+
+export function getExportUrl(format: 'csv' | 'json'): string {
+  return `${API_BASE}/documents/export?format=${format}`;
 }

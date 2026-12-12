@@ -10,6 +10,7 @@ import { ExtractionModule } from './modules/extraction/extraction.module';
 import { HealthModule } from './modules/health/health.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { SearchModule } from './modules/search/search.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { ValidationModule } from './modules/validation/validation.module';
 
 @Module({
@@ -26,6 +27,7 @@ import { ValidationModule } from './modules/validation/validation.module';
     ]),
     DatabaseModule,
     ProcessingClientModule,
+    SettingsModule,
     DocumentsModule,
     ExtractionModule,
     ValidationModule,
