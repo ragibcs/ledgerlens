@@ -29,7 +29,7 @@
     "class-validator": "^0.14.1",
     "decimal.js": "^10.4.3",
     "helmet": "^8.0.0",
-    "ioredis": "^5.4.1",
+    "ioredis": "^6.1.1",
     "multer": "^2.5.0",
     "pg": "^8.13.0",
     "prom-client": "^15.1.3",
