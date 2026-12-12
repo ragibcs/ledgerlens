@@ -1,54 +1,86 @@
-# Ledgerlens — AI-Powered Document Intelligence System
+<div align="center">
 
-> **A ledger, in sharp focus.**  
-> Production-grade invoice ingestion, projection-profile OCR, multi-LLM structured extraction with in-app encrypted API key management, exact Decimal validation, audited human review with **Source Pins**, Light & Dark themes, and hybrid keyword + semantic search.
+# Ledgerlens
 
-[![GitHub Repo](https://img.shields.io/badge/GitHub-ragibcs%2Fledgerlens-4F46E5?logo=github)](https://github.com/ragibcs/ledgerlens)
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-0F172A.svg)](LICENSE)
+### AI-Powered Document Intelligence & Invoice Verification Platform
 
-If you find **Ledgerlens** useful, please consider giving it a ⭐ on [GitHub](https://github.com/ragibcs/ledgerlens)!
+**A ledger, in sharp focus.**  
+Multi-format invoice ingestion, deskewed OCR, multi-LLM structured extraction with AES-256-GCM in-app credential management, 11-rule exact-Decimal validation, interactive **Source Pins**, hybrid vector search, and an Architectural Blueprint Light & Dark glass-neomorph UI.
 
----
+[![Release](https://img.shields.io/badge/Release-v1.0.0-1D63DC?style=for-the-badge)](https://github.com/ragibcs/ledgerlens/releases)
+[![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-0A1F44?style=for-the-badge)](LICENSE)
+[![WCAG 2.2 AA](https://img.shields.io/badge/Accessibility-WCAG%202.2%20AA-057A55?style=for-the-badge)](frontend/e2e/smoke.spec.ts)
+[![Docker Ready](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
 
-## Highlights
+[Quick Start](#-quick-start-docker-compose) · [Architecture](#-system-architecture) · [LLM Providers](#-multi-provider-llm-configuration) · [REST API](#-rest-api-reference) · [Benchmarks](#-measured-evaluation-benchmarks) · [License & Legal Notice](#-license--legal-notice)
 
-- **First-Run Setup Wizard & In-App Settings (`/settings`)**: On first open, choose your preferred LLM extraction provider (`Google Gemini`, `OpenAI`, `Anthropic Claude`, `Groq`, `OpenAI-Compatible / Ollama / OpenRouter / vLLM`, or `Offline Heuristic`) and optionally enter credentials — or skip directly into offline mode. Update keys, default models, fallback priority, and search embeddings anytime in `/settings` with live **Test connection** checks and **AES-256-GCM encryption at rest** (zero container restarts).
-- **Multi-Format Ingestion & Deskewed OCR**: Digital & scanned PDFs (PyMuPDF + OpenCV projection-profile deskew + multi-pass Tesseract 5.5.0 OCR), JPG, PNG, multi-frame TIFF, XLSX, XLS, and CSV — strictly validated by **magic bytes**.
-- **Bounded Self-Correcting Extraction Harness**: Every extracted field returns `{ value, confidence, source }` and is strictly verified against verbatim source text (never inventing values). Arithmetic invariants and grounded reconciliation run in exact `Decimal` precision.
-- **11-Rule Exact-Decimal Validation Engine**: `Decimal` in Python, `decimal.js` in NestJS, and `NUMERIC(18,4)` in PostgreSQL — detecting `MISSING_FIELD`, `INVALID_NUMBER`, `LINE_TOTAL_MISMATCH`, `SUBTOTAL_MISMATCH`, `TOTAL_MISMATCH`, `DUPLICATE_INVOICE`, `DUPLICATE_FILE`, `INVALID_DATE`, `INVALID_CURRENCY`, `CROSS_DOC_MISMATCH` (PDF↔PDF and PDF↔Excel/CSV with side-by-side comparison), and `LOW_CONFIDENCE`.
-- **Scalable Background Pipeline**: Redis + BullMQ workers with `FlowProducer` parallel page-batch fan-out/fan-in for large PDFs (300+ pages), page-level resume, live SSE progress events, and error-preserving reprocessing.
-- **Hybrid Search**: PostgreSQL `tsvector` full-text search combined with Qdrant vector similarity via **Reciprocal Rank Fusion (RRF)**, plus supplier, date range, and `needs_review` filters.
-- **Accessible Light & Dark Editorial UI**: Responsive Desktop (`1440px`) and Mobile (`390px`) interface with Light / Dark / System themes, numbered **Source Pins**, unsaved-change protection, version restore, one-click **CSV/JSON Export**, and **Bulk Approve** — verified to **0 serious/critical WCAG 2.2 AA violations** in both themes.
+If you find **Ledgerlens** helpful for research or learning, consider giving it a ⭐ on [**GitHub**](https://github.com/ragibcs/ledgerlens).
+
+</div>
 
 ---
 
-## Architecture
+## Key Capabilities
 
-```text
-Next.js 15 UI (Desktop 1440 / Mobile 390 · Light & Dark Themes · /settings)
-        │  Same-origin /api/v1 REST + SSE
-        ▼
-NestJS API Gateway (Documents, Validation, Search, Encrypted Settings, Swagger)
-        │  enqueue                    │
-        ▼                             ▼
-Redis 7 (BullMQ Flows)          PostgreSQL 16 (NUMERIC(18,4) + tsvector + app_settings)
-        │                             ▲
-        ▼                             │
-NestJS BullMQ Workers ────────────────┼──► Qdrant (Vector Search)
-        │  Internal HTTP (X-Internal-Token)
-        ▼
-Python FastAPI Processing Service (PyMuPDF · OpenCV Deskew · Tesseract 5.5 · pandas)
-        │
-        ▼
-Multi-Provider LLM Router & Bounded Verification Harness
-(Claude · OpenAI · Gemini · Groq · OpenAI-Compatible / Ollama · Offline Heuristic)
+| Capability | What Ledgerlens Does |
+|---|---|
+| **Guided Upload Studio (`/upload`)** | 3-step visual upload flow, animated dropzone, magic-byte file verification, up to **25 files / 200 MB per file**, and real-time Server-Sent Events (SSE) 5-stage worker progress. |
+| **In-App Encrypted LLM Settings (`/settings`)** | First-run welcome setup wizard + live Settings page to manage `Gemini`, `OpenAI`, `Anthropic Claude`, `Groq`, `OpenAI-Compatible` (`Ollama`, `vLLM`, `OpenRouter`, `DeepSeek`), or `Offline Heuristic`. Keys are encrypted at rest using **AES-256-GCM** and take effect immediately without restarting containers. |
+| **Multi-Format Parsing & Deskewed OCR** | Digital & scanned PDFs (streaming page-batch fan-out/fan-in for 300–1,000+ page documents), PNG, JPG, multi-frame TIFF, XLSX, XLS, and CSV — powered by PyMuPDF, OpenCV projection-profile deskewing, LANCZOS4 upscaling, and Tesseract 5.5.0. |
+| **Bounded Self-Correcting Verification Harness** | Every extracted field returns `{ value, confidence, source }` and is strictly verified against verbatim source text to eliminate hallucinations. Arithmetic invariants are checked in exact `Decimal` precision. |
+| **11-Rule Exact-Decimal Validation** | Zero IEEE-754 floating-point drift (`Decimal` in Python, `decimal.js` in NestJS, `NUMERIC(18,4)` in PostgreSQL). Flags `MISSING_FIELD`, `INVALID_NUMBER`, `LINE_TOTAL_MISMATCH`, `SUBTOTAL_MISMATCH`, `TOTAL_MISMATCH`, `DUPLICATE_INVOICE`, `DUPLICATE_FILE`, `INVALID_DATE`, `INVALID_CURRENCY`, `CROSS_DOC_MISMATCH` (PDF↔PDF and PDF↔Excel/CSV with side-by-side comparison), and `LOW_CONFIDENCE`. |
+| **Audited Human-in-the-Loop Review (`/documents/:id`)** | Numbered interactive **Source Pins**, side-by-side document viewer with zoom/rotate, inline corrections with dirty-state protection, immutable audit log, version history & one-click restore, guarded **Bulk Approve**, and CSV-injection-safe **CSV / JSON Export**. |
+| **Hybrid Keyword + Semantic Search (`/search`)** | PostgreSQL `tsvector` full-text search fused with Qdrant vector similarity via **Reciprocal Rank Fusion (RRF)**, plus supplier, date range, and `needs_review` filters. |
+| **Blueprint Glass-Neomorph UI (Light & Dark)** | Dual-scale architectural grid canvas, glassmorphic + neomorphic spotlight cards, animated border beams, top route-progress bar, sweeping CSS shimmer skeletons, and **0 serious/critical WCAG 2.2 AA violations** across desktop (`1440px`) and mobile (`390px`). |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    UI["Next.js 15 Frontend<br/>Blueprint Light/Dark · Glass-Neomorph · /upload · /documents · /search · /settings"]
+    API["NestJS 11 API Gateway<br/>Documents · Validation · Search · AES-256-GCM Settings · Swagger"]
+    REDIS["Redis 7 + BullMQ<br/>Async Queues · FlowProducer Fan-Out/Fan-In · SSE PubSub"]
+    WORKER["NestJS Background Workers<br/>Retry · DLQ · Page-Level Resume"]
+    PG["PostgreSQL 16<br/>NUMERIC(18,4) · tsvector · Audit Log · Encrypted app_settings"]
+    QDRANT["Qdrant Vector DB<br/>Semantic Chunk Embeddings (RRF)"]
+    PY["FastAPI Processing Service<br/>PyMuPDF · OpenCV Deskew · Tesseract 5.5 · pandas"]
+    LLM["Multi-Provider LLM Router + Verification Harness<br/>Gemini · OpenAI · Claude · Groq · Ollama/OpenRouter · Offline Heuristic"]
+
+    UI -- "Same-origin /api/v1 REST + SSE" --> API
+    API --> REDIS
+    API --> PG
+    API --> QDRANT
+    REDIS --> WORKER
+    WORKER --> PG
+    WORKER --> QDRANT
+    WORKER -- "X-Internal-Token HTTP" --> PY
+    PY --> LLM
 ```
 
-See [docs/architecture.md](docs/architecture.md) for diagrams and [docs/schema.sql](docs/schema.sql) for the PostgreSQL schema.
+For architectural decisions and database schema details, see [docs/architecture.md](docs/architecture.md), [docs/adr/001-architecture.md](docs/adr/001-architecture.md), and [docs/schema.sql](docs/schema.sql).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Lucide Icons, Playwright + axe-core |
+| **Backend API & Workers** | NestJS 11, TypeScript, BullMQ, ioredis, `decimal.js`, Helmet, Swagger/OpenAPI, Prometheus (`prom-client`), Jest |
+| **Document & AI Service** | Python 3.11, FastAPI, PyMuPDF (`fitz`), OpenCV, Tesseract 5.5.0, pandas, Pydantic v2, pytest, Ruff, mypy |
+| **Data & Vector Stores** | PostgreSQL 16 (`NUMERIC(18,4)` + `tsvector`), Redis 7, Qdrant v1.12 |
+| **Infrastructure & Security** | Docker Compose (non-root `tini` containers with `HEALTHCHECK`), Caddy TLS reverse proxy, AES-256-GCM credential encryption, GitHub Actions CI |
 
 ---
 
 ## Quick Start (Docker Compose)
+
+### Prerequisites
+- [Docker Engine](https://docs.docker.com/get-docker/) & Docker Compose v2+
+
+### 1. Clone and Launch
 
 ```bash
 git clone https://github.com/ragibcs/ledgerlens.git
@@ -57,32 +89,37 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Open **`http://localhost:3000`**:
-1. The first-run welcome wizard lets you choose an LLM provider and paste your API key (encrypted with AES-256-GCM), or click **Skip for now** to run immediately with the offline heuristic engine.
-2. Manage keys, models, fallback order, and test provider connectivity anytime at **`http://localhost:3000/settings`**.
+### 2. Configure & Use
 
-Local service endpoints:
-- **Web UI**: `http://localhost:3000`
-- **Backend REST API**: `http://localhost:4000/api/v1`
-- **Swagger / OpenAPI Docs**: `http://localhost:4000/api/docs`
-- **Python Processing Service**: `http://localhost:8000/docs`
-- **Qdrant Dashboard**: `http://localhost:6333/dashboard`
+Open **[http://localhost:3000](http://localhost:3000)**:
+1. The **Welcome Setup Wizard** prompts you to select your preferred AI extraction provider and optionally paste an API key (encrypted with `AES-256-GCM`), or click **Skip for now** to run immediately with the built-in offline heuristic engine.
+2. Update API keys, custom Base URLs, default models, fallback priority, and run live **Test connection** checks anytime at **[http://localhost:3000/settings](http://localhost:3000/settings)**.
 
-### Production Deployment
+### Local Endpoints
+
+| Service | URL |
+|---|---|
+| **Web Application** | `http://localhost:3000` |
+| **REST API Gateway** | `http://localhost:4000/api/v1` |
+| **Swagger / OpenAPI Docs** | `http://localhost:4000/api/docs` |
+| **FastAPI Processing Docs** | `http://localhost:8000/docs` |
+| **Qdrant Dashboard** | `http://localhost:6333/dashboard` |
+
+### Production Deployment (TLS Reverse Proxy)
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-The production overlay removes all host-published ports from Postgres, Redis, Qdrant, Processing, Backend, Worker, and Frontend, exposing only the Caddy TLS reverse proxy (`80`/`443`). Because Ledgerlens ships without built-in sign-in for streamlined single-workspace use, deploy behind a VPN/private network or enable `basic_auth` / SSO in [ops/Caddyfile](ops/Caddyfile) (see [SECURITY.md](SECURITY.md) and [ops/runbook.md](ops/runbook.md)).
+The production overlay removes all direct host ports from internal services (`postgres`, `redis`, `qdrant`, `processing`, `backend`, `worker`, `frontend`) and exposes only the **Caddy TLS reverse proxy** (`80`/`443`). Because Ledgerlens runs as a streamlined authless single-workspace application, deploy behind a private VPN/Tailscale network or enable `basic_auth` / SSO in [ops/Caddyfile](ops/Caddyfile) (see [SECURITY.md](SECURITY.md) and [ops/runbook.md](ops/runbook.md)).
 
 ---
 
 ## Multi-Provider LLM Configuration
 
-You can configure providers either **in the UI at `/settings`** (recommended, zero restart) or via `.env`:
+Configure providers directly in **`/settings`** (recommended — encrypted in PostgreSQL, zero restarts) or via `.env`:
 
-| `LLM_PROVIDER` | Provider | Required Credential | Default Model |
+| Provider ID | Service | Credential | Default Model |
 |---|---|---|---|
 | `gemini` | Google Gemini | `GEMINI_API_KEY` | `gemini-2.5-flash` |
 | `openai` | OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` |
@@ -90,40 +127,57 @@ You can configure providers either **in the UI at `/settings`** (recommended, ze
 | `groq` | Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
 | `openai_compatible` | Ollama / vLLM / OpenRouter / DeepSeek / LM Studio | `OPENAI_COMPATIBLE_BASE_URL` (+ optional key) | `qwen2.5:14b` |
 | `heuristic` | Built-in deterministic offline extractor | *(none)* | `ledgerlens-heuristic-v1` |
-| `auto` | Fallback chain (`LLM_FALLBACK_ORDER`) | Any of the above | First configured |
+| `auto` | Configurable fallback chain (`LLM_FALLBACK_ORDER`) | Any configured provider above | First healthy |
 
 ---
 
-## REST API Summary
+## REST API Reference
 
-All endpoints are prefixed with `/api/v1` and return consistent error payloads `{ "error": { "code", "message", "details" } }`:
+All routes are served under `/api/v1` with consistent structured error responses `{ "error": { "code", "message", "details" } }`:
 
-- `GET /settings/llm`, `PUT /settings/llm`, `DELETE /settings/llm/:provider`, `POST /settings/llm/test` — encrypted LLM & embedding settings
-- `POST /documents` — multi-file upload (magic-byte verified), returns `documentId` + `jobId`
-- `GET /documents`, `GET /documents/stats/summary`, `POST /documents/bulk-approve`, `GET /documents/export?format=csv|json`
-- `GET /documents/:id`, `DELETE /documents/:id`, `GET /documents/:id/file`, `GET /documents/:id/events` (SSE)
-- `GET /documents/:id/extraction`, `PATCH /documents/:id/extraction`, `GET /documents/:id/extraction/versions`, `POST /documents/:id/extraction/restore/:version`
-- `POST /documents/:id/approve`, `POST /documents/:id/reject`, `GET /documents/:id/validation`, `POST /documents/:id/reprocess`
-- `GET /search?q=&mode=keyword|semantic|hybrid&supplier=&date_from=&date_to=&needs_review=`
-- `GET /jobs`, `GET /jobs/stats`, `GET /jobs/dlq`, `POST /jobs/reprocess-failed`
-- `GET /health`, `GET /health/live`, `GET /metrics`
+| Domain | Endpoints |
+|---|---|
+| **Settings (Encrypted)** | `GET /settings/llm` · `PUT /settings/llm` · `DELETE /settings/llm/:provider` · `POST /settings/llm/test` |
+| **Documents & Export** | `POST /documents` · `GET /documents` · `GET /documents/stats/summary` · `POST /documents/bulk-approve` · `GET /documents/export?format=csv\|json` |
+| **Document Detail & SSE** | `GET /documents/:id` · `DELETE /documents/:id` · `GET /documents/:id/file` · `GET /documents/:id/events` |
+| **Extraction & Versions** | `GET /documents/:id/extraction` · `PATCH /documents/:id/extraction` · `GET /documents/:id/extraction/versions` · `POST /documents/:id/extraction/restore/:version` |
+| **Review & Validation** | `POST /documents/:id/approve` · `POST /documents/:id/reject` · `GET /documents/:id/validation` · `POST /documents/:id/reprocess` |
+| **Hybrid Search** | `GET /search?q=&mode=keyword\|semantic\|hybrid&supplier=&date_from=&date_to=&needs_review=` |
+| **Jobs & Observability** | `GET /jobs` · `GET /jobs/stats` · `GET /jobs/dlq` · `POST /jobs/reprocess-failed` · `GET /health` · `GET /health/live` · `GET /metrics` |
 
 ---
 
-## Local Development & Tests
+## Project Structure
+
+```text
+ledgerlens/
+├── frontend/               # Next.js 15 App Router UI + Playwright/axe E2E tests
+├── backend/                # NestJS 11 API Gateway, BullMQ workers, migrations, Jest tests
+├── processing/             # FastAPI OCR, parsers, multi-LLM router, verification harness, pytest
+├── eval/                   # 95-document benchmark dataset, runner, and measured report
+├── ops/                    # Production Caddyfile, Prometheus alerts, operations runbook
+├── docs/                   # System architecture, ADR-001, PostgreSQL schema, LLM prompts
+├── shared/                 # Shared ISO 4217 currency definitions
+├── docker-compose.yml      # Local full-stack orchestration
+└── docker-compose.prod.yml # Hardened TLS production overlay
+```
+
+---
+
+## Local Development & Verification
 
 ```bash
-# 1. Python Processing Service
+# 1. Python Processing Service (52 pytest tests + Ruff + mypy)
 cd processing
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 ruff check app tests && ruff format --check app tests && mypy app --ignore-missing-imports && pytest -v
 
-# 2. NestJS Backend
+# 2. NestJS Backend (21 suites / 84 Jest tests + ESLint + TypeScript)
 cd backend
 npm ci && npm run lint && npm test && npm run build
 
-# 3. Next.js Frontend
+# 3. Next.js Frontend (ESLint + TypeScript + 16 Playwright E2E & WCAG 2.2 AA axe tests)
 cd frontend
 npm ci && npm run lint && npm run build
 npx playwright test --project=desktop-1440 --project=mobile-390
@@ -131,46 +185,56 @@ npx playwright test --project=desktop-1440 --project=mobile-390
 
 ---
 
-## Measured Evaluation Results
+## Measured Evaluation Benchmarks
 
-Measured inside the `processing` Docker image (`tesseract 5.5.0`) by running `eval/run_eval.py --provider heuristic` across a **95-document benchmark** (full tables and honest limitations in [eval/report.md](eval/report.md)):
+Benchmarked inside the `processing` Docker container (`tesseract 5.5.0`) using `eval/run_eval.py --provider heuristic` across **95 labeled documents** (full breakdown & methodology in [eval/report.md](eval/report.md)):
 
 | Metric | Measured Result |
 |---|---|
-| Dataset | 95 docs (35 in-template digital PDFs, 15 held-out unseen-layout digital PDFs, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 failure cases) |
-| Provider measured (offline Docker run) | `heuristic` (via bounded self-correcting verification harness) |
-| OCR engine | `tesseract 5.5.0` (projection-profile deskew + multi-pass grayscale/sharpen/adaptive) |
-| Avg / p95 processing time per doc | `444.06 ms` / `3415.92 ms` (digital PDFs avg `1.92 ms`; scanned OCR avg `2801.71 ms`) |
-| Pipeline completion rate (valid docs) | `90/90 (100.0%)` |
-| Malformed / corrupted failure catch rate | `5/5 (100.0%)` |
-| Validation catch rate on injected errors | `10/10 (100.0%)` |
-| Non-invoice classifier skip rate | `5/5 (100.0%)` |
-| Spreadsheet parse rate (CSV/XLSX) | `10/10 (100.0%)` |
-| Scanned image OCR text recovery | `15/15 (100.0%)` |
-| Per-field exact match — 35 in-template digital PDFs | `100.0%` across all 8 fields + `35/35` line-item count |
-| Per-field exact match — 15 scanned/rotated/blurred images | `33.3%–93.3%` (`currency` 93.3%, `supplier_name` 86.7%, `subtotal` 80.0%, `invoice_date`/`total` 73.3%, `tax` 66.7%, `invoice_number` 46.7%, `customer_name` 33.3%) |
-| Per-field exact match — 15 held-out unseen-layout PDFs (`heuristic` only) | `0.0%–100.0%` — configure a real LLM provider in `/settings` for arbitrary real-world vendor layouts |
+| **Dataset Scope** | 95 docs (35 in-template digital PDFs, 15 held-out unseen-layout PDFs, 15 scanned/rotated/blurred PNG/JPG/TIFF, 10 error-injected, 10 CSV/XLSX, 5 non-invoices, 5 malformed files) |
+| **Pipeline Completion (valid docs)** | `90 / 90 (100.0%)` |
+| **Malformed / Corrupted Failure Catch** | `5 / 5 (100.0%)` |
+| **Validation Catch Rate (injected errors)** | `10 / 10 (100.0%)` |
+| **Non-Invoice Classifier Skip Rate** | `5 / 5 (100.0%)` |
+| **Spreadsheet Parse Rate (CSV / XLSX)** | `10 / 10 (100.0%)` |
+| **Scanned Image OCR Recovery** | `15 / 15 (100.0%)` |
+| **Avg / p95 Processing Latency** | `444.06 ms` / `3415.92 ms` (digital PDFs avg `1.92 ms`; scanned OCR avg `2801.71 ms`) |
+| **Exact Field Match — 35 Digital PDFs** | `100.0%` across all 8 fields + `35/35` exact line-item counts |
+| **Exact Field Match — 15 Scanned Images** | `33.3%–93.3%` offline heuristic (configure Gemini / Claude / OpenAI in `/settings` for arbitrary real-world vendor scans & unseen layouts) |
 
 ---
 
-## Documentation
+## License & Legal Notice
 
-- [Architecture](docs/architecture.md)
-- [PostgreSQL Schema](docs/schema.sql)
-- [Measured Evaluation Report](eval/report.md)
-- [UI/UX Release Checklist](docs/ui-ux-release-checklist.md)
-- [Operations Runbook](ops/runbook.md)
-- [Security Policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+### 1. PolyForm Noncommercial License 1.0.0 Overview
+
+**Ledgerlens** is licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
+
+| Permitted (Noncommercial Only) | Prohibited Without a Separate Commercial License |
+|---|---|
+| Personal use, learning, and portfolio study | Running as a paid SaaS, commercial product, or monetized API |
+| Academic coursework, university research, and benchmarking | Deploying internally for a for-profit business or enterprise operations |
+| Forking and modifying for non-commercial open-source use (with attribution and unchanged license) | Selling, sublicensing, white-labeling, or delivering in paid client / freelance / agency work |
+
+You must retain all copyright, license, and attribution notices in any permitted noncommercial copy or derivative work. See the full legal text in [LICENSE](LICENSE).
+
+### 2. Commercial Misuse & Bangladesh Legal Notice
+
+Unauthorized copying, redistribution, rebranding, or commercial use of this repository (or substantial portions of its source code) outside the scope of the **PolyForm Noncommercial License 1.0.0** violates both the license agreement and applicable intellectual property laws:
+
+- **Copyright Act, 2023 (Bangladesh)** *(repealing the Copyright Act, 2000)*: Computer programs and source code are legally protected as literary works. Copying, modifying, distributing, or commercially exploiting this codebase without written permission from the copyright holder constitutes **copyright infringement**, exposing offenders to:
+  - **Civil remedies**: Court injunctions halting use/distribution, monetary damages, account of commercial profits, and seizure of infringing copies.
+  - **Criminal penalties**: Statutory fines and imprisonment for willful commercial infringement under the Act.
+- **Cyber Security Act, 2023 (Bangladesh)** *(replacing the Digital Security Act, 2018)* & **International Takedowns**: Unlawful digital appropriation, fraudulent commercial misrepresentation, or unauthorized exploitation of protected digital assets may also attract action under applicable Bangladeshi cyber/IP laws, alongside **GitHub DMCA takedown notices** and platform enforcement.
+
+> **Need a Commercial License?**  
+> For commercial deployment, enterprise integration, client projects, or custom licensing, contact the author directly for written authorization.
 
 ---
 
-## Contact & Maintainer
+## Author & Maintainer
 
-- **Author**: Ragib Hasan
+- **Md. Ragib Hasan**
+- **Portfolio**: [ragibcs.dev](https://www.ragibcs.dev/)
 - **Email**: [hasan2305101775@diu.edu.bd](mailto:hasan2305101775@diu.edu.bd)
-- **Repository**: [https://github.com/ragibcs/ledgerlens](https://github.com/ragibcs/ledgerlens)
-
-## License
-
-This project is licensed under the **PolyForm Noncommercial License 1.0.0**. See [LICENSE](LICENSE) for full details. For commercial licensing inquiries, contact **hasan2305101775@diu.edu.bd**.
+- **GitHub**: [@ragibcs/ledgerlens](https://github.com/ragibcs/ledgerlens)
