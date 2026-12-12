@@ -68,7 +68,7 @@ function effectiveTolerance(baseTol: string, currencyCode?: string | null): Deci
 
 /**
  * Pure, exact-Decimal invoice validation engine.
- * Implements all 11 required validation codes from agent.md with strict decimal parsing
+ * Implements all 11 validation codes with strict decimal parsing
  * and full ISO 4217 currency support.
  */
 export function runValidationEngine(

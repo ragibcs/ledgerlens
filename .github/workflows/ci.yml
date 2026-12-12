@@ -1,4 +1,4 @@
-name: Ledgerlight CI
+name: Ledgerlens CI
 
 on:
   push:

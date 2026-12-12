@@ -171,7 +171,7 @@ def verify_and_normalize_extraction(
     ocr_confidence: float = 1.0,
 ) -> tuple[ExtractionContract, list[str]]:
     """
-    Enforce agent.md Hard Rules #1 & #2 (LL-G01 & LL-G02):
+    Enforce strict grounding and exact-Decimal invariants:
     - Never allow hallucinated values not strictly grounded in both snippet and source_text.
     - Reject single-character IDs, ungrounded bogus currencies, and hallucinated line items.
     - Flag ambiguous numeric dates (e.g. 03/04/2025) with low confidence instead of silently guessing.
