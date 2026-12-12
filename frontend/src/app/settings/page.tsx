@@ -364,18 +364,18 @@ export default function SettingsPage() {
                         disabled={idx === 0}
                         onClick={() => moveFallback(idx, -1)}
                         aria-label={`Move ${PROVIDER_META[pid].name} earlier`}
-                        className="p-0.5 rounded hover:bg-hover disabled:opacity-30 cursor-pointer"
+                        className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-hover disabled:opacity-30 cursor-pointer"
                       >
-                        <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                        <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         disabled={idx === fallbackOrder.length - 1}
                         onClick={() => moveFallback(idx, 1)}
                         aria-label={`Move ${PROVIDER_META[pid].name} later`}
-                        className="p-0.5 rounded hover:bg-hover disabled:opacity-30 cursor-pointer"
+                        className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-hover disabled:opacity-30 cursor-pointer"
                       >
-                        <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                        <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   ))}

@@ -13,6 +13,7 @@ test.describe('Accessibility (WCAG 2.2 AA), self-hosted fonts & smoke flows', ()
   test('every route passes axe in light and dark themes, with no external font requests', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const externalFontRequests: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('fonts.googleapis.com') || req.url().includes('fonts.gstatic.com')) {

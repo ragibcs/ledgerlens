@@ -10,7 +10,7 @@ test.describe('Ledgerlens E2E (Desktop 1440 & Mobile 390)', () => {
     await expect(page.getByText(/Live pipeline/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /sign out/i })).toHaveCount(0);
     await expect(
-      page.locator('a[href="https://github.com/ragibcs/ledgerlenslens"]').first(),
+      page.locator('a[href="https://github.com/ragibcs/ledgerlenslens"]:visible').first(),
     ).toBeVisible();
     expect((await page.goto('/login'))?.status()).toBe(404);
   });
