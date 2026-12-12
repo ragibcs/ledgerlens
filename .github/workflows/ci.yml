@@ -70,15 +70,19 @@ jobs:
     needs: [backend, processing, frontend]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Build images
         run: docker compose build
       - name: Trivy scan backend image
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ledgerlight-backend:latest
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
         continue-on-error: true
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image --severity CRITICAL,HIGH --ignore-unfixed \
+            ledgerlens-backend:latest
       - name: Verify production Compose overlay (zero host-published data/processing ports)
         env:
           POSTGRES_PASSWORD: ci_pg_password_strong_12345
@@ -94,6 +98,11 @@ jobs:
             assert cfg['services'][svc].get('ports', []) == [], f'{svc} exposed ports in prod overlay!'
           print('Verified zero host-published data/processing ports in prod overlay')
           "
+      - name: Install frontend dependencies & Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
       - name: Live compose smoke test (upload + Playwright axe)
         env:
           POSTGRES_PASSWORD: ci_pg_password_strong_12345
@@ -104,13 +113,24 @@ jobs:
           CORS_ORIGINS: http://localhost:3000
         run: |
           docker compose up -d
-          for i in $(seq 1 40); do
-            if curl -sf http://127.0.0.1:4000/api/v1/health/live && curl -sf http://127.0.0.1:3000/ >/dev/null; then break; fi
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4000/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/ >/dev/null; then
+              ready=1
+              break
+            fi
             sleep 2
           done
-          curl -sf http://127.0.0.1:4000/api/v1/health/live
+          if [ "$ready" -ne 1 ]; then
+            docker compose ps
+            docker compose logs --tail=80
+            exit 1
+          fi
+          curl -sf http://127.0.0.1:4000/api/v1/health
           curl -sf -H 'Origin: http://localhost:3000' \
             -F 'files=@eval/dataset/clean_00_INV-2100.pdf' \
             http://127.0.0.1:4000/api/v1/documents
-          (cd frontend && npx playwright install --with-deps chromium && npx playwright test --project=desktop-1440 --project=mobile-390)
-          docker compose down -v
+          (cd frontend && npx playwright test --project=desktop-1440 --project=mobile-390)
+      - name: Tear down compose stack
+        if: always()
+        run: docker compose down -v
