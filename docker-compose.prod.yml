@@ -76,8 +76,6 @@ services:
     environment:
       NODE_ENV: production
       DISABLE_WORKERS: "true"
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in production}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set in production}
       METRICS_TOKEN: ${METRICS_TOKEN:?METRICS_TOKEN must be set in production}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in production}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}
@@ -111,8 +109,6 @@ services:
       PROCESSING_SERVICE_URL: http://processing:8000
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in production}
       UPLOAD_DIR: /app/storage/uploads
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in production}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set in production}
     volumes:
       - upload_storage:/app/storage/uploads
     depends_on:

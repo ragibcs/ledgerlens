@@ -99,10 +99,7 @@ services:
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-ledgerlight_chunks}
       PROCESSING_SERVICE_URL: http://processing:8000
       UPLOAD_DIR: /app/storage/uploads
-      JWT_SECRET: ${JWT_SECRET:-replace_with_a_long_random_secret_at_least_32_chars}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@ledgerlight.local}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe123!}
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     volumes:
@@ -127,10 +124,11 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+      BACKEND_INTERNAL_URL: http://backend:4000
     ports:
       - "3000:3000"
     depends_on:

@@ -17,6 +17,6 @@ RUN chown -R appuser:appgroup /app
 USER appuser
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
-  CMD wget -qO- http://127.0.0.1:3000/login || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/ || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "server.js"]

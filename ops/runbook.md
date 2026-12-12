@@ -5,8 +5,8 @@
 ```bash
 cp .env.example .env
 # Populate strong random secrets (>=32 chars):
-# JWT_SECRET, INTERNAL_API_TOKEN, METRICS_TOKEN, POSTGRES_PASSWORD,
-# REDIS_PASSWORD, QDRANT_API_KEY, SEED_ADMIN_PASSWORD
+# INTERNAL_API_TOKEN, METRICS_TOKEN, POSTGRES_PASSWORD,
+# REDIS_PASSWORD, QDRANT_API_KEY
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
@@ -36,9 +36,8 @@ Back up the `upload_storage` Docker volume (or S3 bucket) on the same cadence as
 
 ## 3. Secret Rotation
 
-1. Generate a new `JWT_SECRET`, `INTERNAL_API_TOKEN`, or `METRICS_TOKEN`.
+1. Generate a new `INTERNAL_API_TOKEN`, or `METRICS_TOKEN`.
 2. Update `.env` / secret store and perform a rolling restart (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`).
-3. Rotating `JWT_SECRET` invalidates all active `ll_session` cookies; users will be prompted to sign in again.
 
 ## 4. Incident Recovery
 

@@ -44,4 +44,4 @@ export const SUPPORTED_EXTENSIONS = new Set([
 ]);
 
 export const MAX_FILE_SIZE_BYTES = 200 * 1024 * 1024;
-export const MAX_BATCH_FILES = 20;
+export const MAX_BATCH_FILES = 25;

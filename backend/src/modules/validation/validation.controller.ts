@@ -1,11 +1,8 @@
-import { Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/auth.guards';
+import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { ValidationService } from './validation.service';
 
 @ApiTags('Validation')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('documents')
 export class ValidationController {
   constructor(private readonly validationService: ValidationService) {}

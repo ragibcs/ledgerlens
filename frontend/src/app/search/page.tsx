@@ -151,7 +151,9 @@ function SearchPageContent() {
     void executeSearch({ q, mode, supplier, dateFrom, dateTo, needsReview });
   };
 
-  const hasFilters = Boolean(q.trim() || supplier.trim() || dateFrom || dateTo || needsReview || mode !== 'hybrid');
+  const hasFilters = Boolean(
+    q.trim() || supplier.trim() || dateFrom || dateTo || needsReview || mode !== 'hybrid',
+  );
 
   const clearAll = () => {
     setQ('');
@@ -175,7 +177,11 @@ function SearchPageContent() {
       </header>
 
       {degraded.includes('semantic') && (
-        <div role="status" aria-live="polite" className="ll-card p-3 bg-wn-bg border-[#EBC878] text-[#4A2A03] text-xs font-medium">
+        <div
+          role="status"
+          aria-live="polite"
+          className="ll-card p-3 bg-wn-bg border-wn-edge text-wn-strong text-xs font-medium"
+        >
           Semantic vector search is temporarily degraded — showing PostgreSQL keyword matches.
         </div>
       )}
@@ -195,7 +201,11 @@ function SearchPageContent() {
           </div>
 
           {/* Segmented Mode Control (Keyword | Meaning | Both) */}
-          <div className="inline-flex h-14 rounded-btn bg-chip p-1 gap-1 self-start" role="group" aria-label="Search mode">
+          <div
+            className="inline-flex h-14 rounded-btn bg-chip p-1 gap-1 self-start"
+            role="group"
+            aria-label="Search mode"
+          >
             {(
               [
                 { id: 'keyword', label: 'Keyword' },
@@ -217,7 +227,11 @@ function SearchPageContent() {
             ))}
           </div>
 
-          <button type="submit" disabled={loading || dateRangeInvalid} className="ll-btn ll-btn-primary h-14 px-6 disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={loading || dateRangeInvalid}
+            className="ll-btn ll-btn-primary h-14 px-6 disabled:opacity-50"
+          >
             {loading ? 'Searching…' : 'Search'}
           </button>
         </div>
@@ -258,7 +272,9 @@ function SearchPageContent() {
             aria-pressed={needsReview === 'true'}
             onClick={() => setNeedsReview((v) => (v === 'true' ? '' : 'true'))}
             className={`h-9 px-3.5 rounded-full border text-xs font-medium cursor-pointer ${
-              needsReview === 'true' ? 'bg-wn-bg border-[#EBC878] text-[#4A2A03]' : 'bg-card border-line text-ink'
+              needsReview === 'true'
+                ? 'bg-wn-bg border-wn-edge text-wn-strong'
+                : 'bg-card border-line text-ink'
             }`}
           >
             Needs review only
@@ -300,14 +316,19 @@ function SearchPageContent() {
             </div>
             <div className="font-display font-semibold text-xl">Search failed</div>
             <p className="text-sm text-ink2 max-w-[420px] mx-auto">{searchError}</p>
-            <button type="button" onClick={() => handleSubmit()} className="ll-btn ll-btn-primary h-10 text-xs">
+            <button
+              type="button"
+              onClick={() => handleSubmit()}
+              className="ll-btn ll-btn-primary h-10 text-xs"
+            >
               <RefreshCw className="w-3.5 h-3.5" />
               Retry search
             </button>
           </div>
         ) : !searched ? (
           <div className="p-10 text-center text-sm text-mute">
-            Enter a keyword, invoice number, supplier, or natural-language phrase to search across all indexed documents.
+            Enter a keyword, invoice number, supplier, or natural-language phrase to search across all indexed
+            documents.
           </div>
         ) : results.length === 0 ? (
           <div className="p-10 text-center space-y-3">
@@ -328,8 +349,8 @@ function SearchPageContent() {
                 hit.match_mode === 'hybrid'
                   ? 'keyword + meaning'
                   : hit.match_mode === 'semantic'
-                  ? 'meaning'
-                  : 'keyword';
+                    ? 'meaning'
+                    : 'keyword';
               return (
                 <Link
                   key={hit.document_id}
@@ -348,7 +369,9 @@ function SearchPageContent() {
                     {hit.supplier && <span>{hit.supplier}</span>}
                     {hit.invoice_no && <span>#{hit.invoice_no}</span>}
                     {hit.invoice_date && <span>{hit.invoice_date}</span>}
-                    {hit.total && <span className="text-ink font-medium">{formatMoney(hit.total, hit.currency)}</span>}
+                    {hit.total && (
+                      <span className="text-ink font-medium">{formatMoney(hit.total, hit.currency)}</span>
+                    )}
                   </div>
                   {hit.snippet && (
                     <p className="mt-2 text-sm text-ink2 leading-relaxed">
@@ -368,7 +391,13 @@ function SearchPageContent() {
 export default function SearchPage() {
   return (
     <AppShell>
-      <Suspense fallback={<div className="p-8"><SkeletonRows rows={4} /></div>}>
+      <Suspense
+        fallback={
+          <div className="p-8">
+            <SkeletonRows rows={4} />
+          </div>
+        }
+      >
         <SearchPageContent />
       </Suspense>
     </AppShell>

@@ -80,7 +80,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
             className={`ll-btn h-10 text-xs ${
-              destructive ? 'bg-er text-white border-er hover:bg-er/90' : 'll-btn-primary'
+              destructive ? 'bg-er text-er-on border-er hover:bg-er/90' : 'll-btn-primary'
             }`}
           >
             {busy ? 'Working…' : confirmLabel}

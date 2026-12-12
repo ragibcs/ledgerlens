@@ -46,7 +46,10 @@ export function ConfidenceMeter({ value }: { value: number | null | undefined })
       aria-valuenow={pct}
     >
       <div className="w-16 h-1.5 rounded-full bg-line overflow-hidden" aria-hidden="true">
-        <div className={`h-full rounded-full transition-all duration-200 ${color}`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-full rounded-full transition-all duration-200 ${color}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
       <span className="font-mono ll-num text-xs text-ink2 w-9 text-right">{pct}%</span>
     </div>

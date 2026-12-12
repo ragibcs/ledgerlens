@@ -2,37 +2,92 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------------------------------------
+   Design tokens. Colours are space-separated RGB channels so Tailwind can apply opacity to them.
+   Light = warm ledger paper. Dark = deep forest ink. All text pairs are >= 4.5:1 (WCAG 2.2 AA).
+   ------------------------------------------------------------------------------------------------ */
 :root {
-  /* Layer 1: Primitive & Brand Tokens */
-  --paper: #F5F0E6;
-  --card: #FFFCF6;
-  --chip: #EDE5D3;
-  --line: #E3DAC8;
-  --line-strong: #CDBF9F;
-  --ink: #17201C;
-  --ink2: #4A544E;
-  --mute: #5A6259;
-  --side: #16201B;
-  --side-active: #26332C;
-  --hl: #F6C945;
+  color-scheme: light;
+  --paper: 245 240 230;
+  --card: 255 252 246;
+  --field: 255 255 255;
+  --chip: 237 229 211;
+  --line: 227 218 200;
+  --line-strong: 205 191 159;
+  --ink: 23 32 28;
+  --ink2: 74 84 78;
+  --mute: 90 98 89;
+  --side: 22 32 27;
+  --side-active: 38 51 44;
+  --side-fg: 207 200 181;
+  --hl: 246 201 69;
+  --on-hl: 22 32 27;
 
-  /* Layer 2: Semantic Status Tokens (WCAG AA >= 4.5:1) */
-  --ok: #1F6B52;
-  --okb: #DCEBDD;
-  --wn: #7A4304;
-  --wnb: #FBE7BD;
-  --er: #A8321F;
-  --erb: #F7D9D0;
-  --in: #2B559A;
-  --inb: #DCE6F5;
+  --ok: 31 107 82;
+  --okb: 220 235 221;
+  --wn: 122 67 4;
+  --wnb: 251 231 189;
+  --wn-strong: 74 42 3;
+  --wn-mid: 111 63 5;
+  --wn-edge: 235 200 120;
+  --er: 168 50 31;
+  --erb: 247 217 208;
+  --er-strong: 90 26 13;
+  --on-er: 255 255 255;
+  --in: 43 85 154;
+  --inb: 220 230 245;
 
-  /* Layer 3: Elevation, Radius & Motion Tokens */
+  --hatch-a: 247 217 208;
+  --hatch-b: 251 234 228;
+  --hover: 239 233 220;
+  --scrim: 23 32 28;
+
   --radius-card: 18px;
   --radius-btn: 12px;
   --shadow-card: 0 1px 2px rgba(23, 32, 28, 0.04), 0 4px 12px rgba(23, 32, 28, 0.03);
   --shadow-card-hover: 0 4px 16px rgba(23, 32, 28, 0.08);
   --duration-fast: 150ms;
   --duration-base: 200ms;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: 15 21 18;
+  --card: 24 33 28;
+  --field: 17 24 20;
+  --chip: 35 46 39;
+  --line: 44 56 49;
+  --line-strong: 66 82 72;
+  --ink: 242 237 224;
+  --ink2: 197 203 192;
+  --mute: 160 169 159;
+  --side: 10 15 12;
+  --side-active: 30 42 36;
+  --side-fg: 207 200 181;
+  --hl: 246 201 69;
+  --on-hl: 22 32 27;
+
+  --ok: 111 203 159;
+  --okb: 22 52 42;
+  --wn: 240 185 85;
+  --wnb: 58 42 14;
+  --wn-strong: 251 231 189;
+  --wn-mid: 240 207 138;
+  --wn-edge: 107 74 18;
+  --er: 242 139 119;
+  --erb: 62 26 20;
+  --er-strong: 247 217 208;
+  --on-er: 42 13 7;
+  --in: 141 177 238;
+  --inb: 23 42 71;
+
+  --hatch-a: 62 26 20;
+  --hatch-b: 76 34 26;
+  --hover: 32 43 37;
+  --scrim: 0 0 0;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 4px 18px rgba(0, 0, 0, 0.45);
 }
 
 html {
@@ -46,8 +101,8 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--paper);
-  color: var(--ink);
+  background-color: rgb(var(--paper));
+  color: rgb(var(--ink));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -58,29 +113,69 @@ h2 {
   text-wrap: balance;
 }
 
+::selection {
+  background: rgb(var(--hl) / 0.55);
+  color: rgb(var(--ink));
+}
+
+/* Smooth theme switch (skipped for reduced motion, see bottom) */
+body,
+.ll-card,
+.ll-input,
+.ll-btn {
+  transition:
+    background-color var(--duration-base) ease,
+    border-color var(--duration-base) ease,
+    color var(--duration-base) ease;
+}
+
+.ll-input::placeholder {
+  color: rgb(var(--mute));
+  opacity: 0.85;
+}
+
+.ll-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Form hygiene: native pickers follow the theme */
+select.ll-input,
+input.ll-input {
+  accent-color: rgb(var(--ink));
+}
+
+/* Thin, theme-aware scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-strong)) transparent;
+}
+
 .ll-num {
   font-variant-numeric: tabular-nums;
 }
 
 .ll-card {
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: rgb(var(--card));
+  border: 1px solid rgb(var(--line));
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
 
 .ll-card-interactive {
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: rgb(var(--card));
+  border: 1px solid rgb(var(--line));
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-base) ease,
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-base) ease,
     background-color var(--duration-fast) ease;
   cursor: pointer;
 }
 
 .ll-card-interactive:hover {
-  border-color: var(--line-strong);
+  border-color: rgb(var(--line-strong));
   box-shadow: var(--shadow-card-hover);
 }
 
@@ -89,22 +184,24 @@ h2 {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--mute);
+  color: rgb(var(--mute));
 }
 
 .ll-input {
   width: 100%;
   border-radius: var(--radius-btn);
-  border: 1px solid var(--line-strong);
-  background: #FFFFFF;
-  color: var(--ink);
-  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  border: 1px solid rgb(var(--line-strong));
+  background: rgb(var(--field));
+  color: rgb(var(--ink));
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
 }
 
 .ll-input:focus {
   outline: none;
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(23, 32, 28, 0.1);
+  border-color: rgb(var(--ink));
+  box-shadow: 0 0 0 3px rgb(var(--ink) / 0.14);
 }
 
 .ll-btn {
@@ -115,19 +212,22 @@ h2 {
   height: 44px;
   padding: 0 18px;
   border-radius: var(--radius-btn);
-  border: 1px solid var(--ink);
-  background: var(--card);
-  color: var(--ink);
+  border: 1px solid rgb(var(--ink));
+  background: rgb(var(--card));
+  color: rgb(var(--ink));
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease,
-    opacity var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    opacity var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
 }
 
 .ll-btn:hover:not(:disabled) {
-  background: #EFE9DC;
+  background: rgb(var(--hover));
 }
 
 .ll-btn:active:not(:disabled) {
@@ -140,14 +240,14 @@ h2 {
 }
 
 .ll-btn-primary {
-  background: var(--ink);
-  color: var(--card);
-  border-color: var(--ink);
+  background: rgb(var(--ink));
+  color: rgb(var(--card));
+  border-color: rgb(var(--ink));
 }
 
 .ll-btn-primary:hover:not(:disabled) {
-  background: var(--side-active);
-  border-color: var(--side-active);
+  background: rgb(var(--ink) / 0.86);
+  border-color: rgb(var(--ink) / 0.86);
 }
 
 .ll-pin {
@@ -157,8 +257,8 @@ h2 {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: var(--ink);
-  color: #FFFFFF;
+  background: rgb(var(--ink));
+  color: rgb(var(--card));
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -166,11 +266,13 @@ h2 {
 }
 
 .ll-pin-error {
-  background: var(--er);
+  background: rgb(var(--er));
+  color: rgb(var(--on-er));
 }
 
 .ll-hl {
-  background: rgba(246, 201, 69, 0.62);
+  background: rgb(var(--hl) / 0.62);
+  color: inherit;
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -178,10 +280,10 @@ h2 {
 .ll-hl-error {
   background: repeating-linear-gradient(
     45deg,
-    #F7D9D0,
-    #F7D9D0 6px,
-    #FBEAE4 6px,
-    #FBEAE4 12px
+    rgb(var(--hatch-a)),
+    rgb(var(--hatch-a)) 6px,
+    rgb(var(--hatch-b)) 6px,
+    rgb(var(--hatch-b)) 12px
   );
   padding: 2px 5px;
   border-radius: 4px;
@@ -194,8 +296,8 @@ h2 {
   z-index: 100;
   padding: 10px 16px;
   border-radius: 10px;
-  background: var(--ink);
-  color: var(--card);
+  background: rgb(var(--ink));
+  color: rgb(var(--card));
   font-size: 13px;
   font-weight: 600;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
@@ -209,12 +311,12 @@ h2 {
 
 /* WCAG 2.2 AA: High-contrast focus rings and reduced motion */
 :focus-visible {
-  outline: 2px solid #17201C;
+  outline: 2px solid rgb(var(--ink));
   outline-offset: 2px;
 }
 
 .bg-ledger :focus-visible {
-  outline-color: #F6C945;
+  outline-color: rgb(var(--hl));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw, Trash2, X } from 'lucide-react';
-import { AppShell, useCurrentUser } from '@/components/AppShell';
+import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyDocumentsState, SkeletonRows } from '@/components/States';
 import { ConfidenceMeter, FileTypeChip, StatusBadge } from '@/components/StatusBadge';
@@ -35,14 +35,9 @@ function parseScaledDecimal(raw: string | null | undefined): bigint {
   return neg ? -val : val;
 }
 
-function DocumentsPageContent({
-  onReviewCount,
-}: {
-  onReviewCount: (count: number | undefined) => void;
-}) {
+function DocumentsPageContent({ onReviewCount }: { onReviewCount: (count: number | undefined) => void }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const currentUser = useCurrentUser();
   const { pushToast } = useToast();
 
   const initialStatus = searchParams.get('status') || 'all';
@@ -74,8 +69,6 @@ function DocumentsPageContent({
   const [deleting, setDeleting] = useState(false);
 
   const reqSeqRef = useRef(0);
-  const isViewer = currentUser?.role === 'viewer';
-  const isAdmin = currentUser?.role === 'admin';
 
   // Debounce text filters (250ms)
   useEffect(() => {
@@ -166,7 +159,6 @@ function DocumentsPageContent({
   };
 
   const handleReprocess = async (id: string, filename: string) => {
-    if (isViewer) return;
     setReprocessingId(id);
     try {
       await apiFetch(`/documents/${id}/reprocess`, { method: 'POST', body: JSON.stringify({}) });
@@ -180,7 +172,7 @@ function DocumentsPageContent({
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget || !isAdmin) return;
+    if (!deleteTarget) return;
     setDeleting(true);
     try {
       await apiFetch(`/documents/${deleteTarget.id}`, { method: 'DELETE' });
@@ -215,7 +207,7 @@ function DocumentsPageContent({
               setQInput(e.target.value);
             }}
             placeholder="Search filename or invoice no…"
-            className="w-full sm:w-52 h-11 px-3.5 rounded-btn border border-line bg-card text-sm"
+            className="w-full sm:w-64 h-11 px-3.5 rounded-btn border border-lineStrong bg-field text-sm placeholder:text-mute"
           />
           <input
             type="text"
@@ -245,11 +237,11 @@ function DocumentsPageContent({
               Clear filters
             </button>
           )}
-          {!isViewer && (
+          {
             <Link href="/upload" className="ll-btn ll-btn-primary h-11">
               + Add files
             </Link>
-          )}
+          }
         </div>
       </header>
 
@@ -279,7 +271,7 @@ function DocumentsPageContent({
 
       <section className="ll-card overflow-hidden">
         {/* Desktop 6-Column Header */}
-        <div className="hidden lg:grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_110px_140px_135px_150px] gap-4 items-center h-11 px-6 bg-[#F8F2E4] ll-lbl">
+        <div className="hidden lg:grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_110px_140px_135px_150px] gap-4 items-center h-11 px-6 bg-chip/60 ll-lbl">
           <span>Document</span>
           <span>Supplier</span>
           <span>Date</span>
@@ -316,11 +308,7 @@ function DocumentsPageContent({
           ) : (
             <EmptyDocumentsState
               title="No documents yet"
-              description={
-                isViewer
-                  ? 'No invoices have been uploaded to this workspace yet.'
-                  : 'Upload your first invoice PDF, scan, or spreadsheet to populate the ledger.'
-              }
+              description="Upload your first invoice PDF, scan, or spreadsheet to populate the ledger."
             />
           )
         ) : (
@@ -331,7 +319,7 @@ function DocumentsPageContent({
                 <div
                   key={doc.id}
                   className={`flex flex-col lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_110px_140px_135px_150px] gap-3 lg:gap-4 items-stretch lg:items-center px-5 lg:px-6 py-3.5 hover:bg-paper/70 transition-colors ${
-                    hasErrors ? 'bg-[#FFF7E3]' : ''
+                    hasErrors ? 'bg-wn-bg/60' : ''
                   }`}
                 >
                   <Link href={`/documents/${doc.id}`} className="flex items-center gap-3 min-w-0 group">
@@ -346,7 +334,9 @@ function DocumentsPageContent({
 
                   <div className="hidden lg:block text-sm truncate text-ink2">{doc.supplier || '—'}</div>
 
-                  <div className={`hidden lg:block font-mono text-xs ${!doc.invoice_date && doc.status === 'needs_review' ? 'text-er' : 'text-ink2'}`}>
+                  <div
+                    className={`hidden lg:block font-mono text-xs ${!doc.invoice_date && doc.status === 'needs_review' ? 'text-er' : 'text-ink2'}`}
+                  >
                     {doc.invoice_date || (doc.status === 'failed' ? 'n/a' : 'date missing')}
                   </div>
 
@@ -372,7 +362,7 @@ function DocumentsPageContent({
 
                   <div className="flex items-center justify-between lg:justify-end gap-2 pt-1 lg:pt-0 border-t border-line/60 lg:border-0">
                     <div className="flex items-center gap-2">
-                      {doc.status === 'failed' && !isViewer ? (
+                      {doc.status === 'failed' ? (
                         <button
                           type="button"
                           disabled={reprocessingId === doc.id}
@@ -392,7 +382,7 @@ function DocumentsPageContent({
                       >
                         Review
                       </Link>
-                      {isAdmin && (
+                      {
                         <button
                           type="button"
                           onClick={() => setDeleteTarget({ id: doc.id, filename: doc.filename })}
@@ -402,7 +392,7 @@ function DocumentsPageContent({
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
-                      )}
+                      }
                     </div>
                   </div>
                 </div>
@@ -456,7 +446,13 @@ export default function DocumentsPage() {
   const [reviewCount, setReviewCount] = useState<number | undefined>(undefined);
   return (
     <AppShell reviewCount={reviewCount}>
-      <Suspense fallback={<div className="p-8"><SkeletonRows rows={6} /></div>}>
+      <Suspense
+        fallback={
+          <div className="p-8">
+            <SkeletonRows rows={6} />
+          </div>
+        }
+      >
         <DocumentsPageContent onReviewCount={setReviewCount} />
       </Suspense>
     </AppShell>
