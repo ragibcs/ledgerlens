@@ -1,6 +1,6 @@
 /**
- * Currency minor units (ISO 4217) for exact string-only money formatting (LL-N18).
- * Never converts monetary strings to IEEE 754 floats (agent.md Hard Rule #2).
+ * Currency minor units (ISO 4217) for exact string-only money formatting.
+ * Never converts monetary strings to IEEE 754 floats.
  */
 const ZERO_DECIMAL_CURRENCIES = new Set([
   'JPY',
