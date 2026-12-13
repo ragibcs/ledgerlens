@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 import time
 from io import BytesIO
 from typing import Any
@@ -24,6 +25,16 @@ _OCR_CACHE_MAX = 2048
 
 class DocumentParseError(ValueError):
     """Raised when a document is corrupted, password-protected, or unreadable."""
+
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _sanitize_pg_text(text: str) -> str:
+    """Remove NUL (0x00) and non-printable C0 control bytes disallowed by PostgreSQL UTF-8."""
+    if not text:
+        return ""
+    return _CONTROL_CHAR_RE.sub("", text)
 
 
 def _sha256_text(text: str) -> str:
@@ -94,13 +105,13 @@ def parse_pdf(
 
         for pno in range(first, last + 1):
             page = doc.load_page(pno - 1)
-            raw_text = (page.get_text("text") or "").strip()
+            raw_text = _sanitize_pg_text(page.get_text("text") or "").strip()
 
             if len(raw_text) >= settings.min_digital_text_chars:
                 digital_pages += 1
                 words = [
                     {
-                        "text": str(w[4]),
+                        "text": _sanitize_pg_text(str(w[4])),
                         "bbox": [
                             round(float(w[0]), 1),
                             round(float(w[1]), 1),
@@ -109,6 +120,7 @@ def parse_pdf(
                         ],
                     }
                     for w in (page.get_text("words") or [])[:500]
+                    if _sanitize_pg_text(str(w[4]))
                 ]
                 pages.append(
                     ParsedPage(
@@ -131,7 +143,8 @@ def parse_pdf(
                 ocr_res, img_hash = _cached_ocr(
                     img, lang=settings.ocr_language, key_bytes=bytes(pix.samples)
                 )
-                combined_text = ocr_res.text if len(ocr_res.text) > len(raw_text) else raw_text
+                ocr_clean = _sanitize_pg_text(ocr_res.text)
+                combined_text = ocr_clean if len(ocr_clean) > len(raw_text) else raw_text
                 scanned_pages += 1
                 pages.append(
                     ParsedPage(
@@ -174,7 +187,7 @@ def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], 
                 ParsedPage(
                     page_no=idx,
                     page_hash=img_hash,
-                    text=ocr_res.text,
+                    text=_sanitize_pg_text(ocr_res.text),
                     ocr_used=True,
                     ocr_confidence=ocr_res.confidence,
                     metadata={"width": frame.width, "height": frame.height, "frame": idx},
@@ -187,7 +200,7 @@ def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], 
         ParsedPage(
             page_no=1,
             page_hash=img_hash,
-            text=ocr_res.text,
+            text=_sanitize_pg_text(ocr_res.text),
             ocr_used=True,
             ocr_confidence=ocr_res.confidence,
             metadata={"width": img.width, "height": img.height},
@@ -199,11 +212,15 @@ def parse_image_or_tiff(data: bytes, mime: str) -> tuple[str, list[ParsedPage], 
 def _dataframe_to_text(df: pd.DataFrame, sheet_name: str) -> tuple[str, list[dict[str, Any]]]:
     cleaned = df.dropna(how="all").fillna("")
     rows: list[dict[str, Any]] = []
-    lines: list[str] = [f"Sheet: {sheet_name}"]
-    cols = [str(c).strip() for c in cleaned.columns]
+    safe_sheet = _sanitize_pg_text(sheet_name)
+    lines: list[str] = [f"Sheet: {safe_sheet}"]
+    cols = [_sanitize_pg_text(str(c)).strip() for c in cleaned.columns]
     lines.append(" | ".join(cols))
     for _, row in cleaned.iterrows():
-        record = {str(col).strip(): str(row[col]).strip() for col in cleaned.columns}
+        record = {
+            _sanitize_pg_text(str(col)).strip(): _sanitize_pg_text(str(row[col])).strip()
+            for col in cleaned.columns
+        }
         rows.append(record)
         lines.append(" | ".join(record.values()))
     return "\n".join(lines), rows

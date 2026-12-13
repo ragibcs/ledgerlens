@@ -67,7 +67,7 @@ export class SearchService {
   ): Promise<void> {
     const chunks: Array<{ page_no: number; chunk_index: number; text: string }> = [];
     for (const page of pages) {
-      const clean = (page.text || '').trim();
+      const clean = (page.text || '').replace(/\u0000/g, '').trim();
       if (!clean) continue;
       // Split into ~1000 char chunks with 150 char overlap
       const size = 1000;

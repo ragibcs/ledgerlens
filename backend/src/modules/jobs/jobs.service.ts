@@ -36,6 +36,32 @@ const QUEUE_NAME = 'ledgerlight-documents';
 const PAGE_QUEUE_NAME = 'ledgerlight-page-batches';
 const EVENTS_CHANNEL = 'ledgerlight:doc-events';
 
+const PG_DISALLOWED_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+/** Strip NUL (0x00) and non-printable C0 control chars rejected by PostgreSQL UTF-8 TEXT/JSONB. */
+export function sanitizePgText(value: string | null | undefined): string {
+  if (!value) return '';
+  return value.replace(PG_DISALLOWED_CONTROL_RE, '');
+}
+
+/** Recursively sanitize all string values inside a JSON-serializable structure before PostgreSQL JSONB writes. */
+export function sanitizePgJson<T>(value: T): T {
+  if (typeof value === 'string') {
+    return sanitizePgText(value) as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizePgJson(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[sanitizePgText(k)] = sanitizePgJson(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export interface ClassifiedJobError {
   code: string;
   permanent: boolean;
@@ -515,7 +541,16 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
          ON CONFLICT (document_id, page_no) DO UPDATE
          SET page_hash = EXCLUDED.page_hash, text = EXCLUDED.text, ocr_used = EXCLUDED.ocr_used, ocr_confidence = EXCLUDED.ocr_confidence`,
-        [documentId, p.page_no, p.page_hash, p.text, p.ocr_used, p.ocr_confidence, p.sheet_name, JSON.stringify(p.metadata || {})],
+        [
+          documentId,
+          p.page_no,
+          p.page_hash,
+          sanitizePgText(p.text),
+          p.ocr_used,
+          p.ocr_confidence,
+          p.sheet_name ? sanitizePgText(p.sheet_name) : null,
+          JSON.stringify(sanitizePgJson(p.metadata || {})),
+        ],
       );
     }
 
@@ -736,17 +771,17 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         [
           documentId,
           segmentIndex,
-          ex.invoice_number.value,
+          ex.invoice_number.value ? sanitizePgText(ex.invoice_number.value) : null,
           safeDate,
-          ex.supplier_name.value,
-          ex.customer_name.value,
+          ex.supplier_name.value ? sanitizePgText(ex.supplier_name.value) : null,
+          ex.customer_name.value ? sanitizePgText(ex.customer_name.value) : null,
           safeNum(ex.subtotal.value),
           safeNum(ex.tax.value),
           safeNum(ex.total.value),
           safeCur,
-          JSON.stringify(ex),
+          JSON.stringify(sanitizePgJson(ex)),
           JSON.stringify(fieldConf),
-          JSON.stringify(sourceSnippets),
+          JSON.stringify(sanitizePgJson(sourceSnippets)),
           providerUsed,
           modelUsed,
         ],
@@ -760,7 +795,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
           [
             newId,
             i,
-            li.description,
+            sanitizePgText(li.description),
             safeNum(li.quantity),
             safeNum(li.unit_price),
             safeNum(li.amount),
@@ -820,11 +855,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
               documentId,
               p.page_no,
               p.page_hash,
-              p.text,
+              sanitizePgText(p.text),
               p.ocr_used,
               p.ocr_confidence,
-              p.sheet_name,
-              JSON.stringify(p.metadata || {}),
+              p.sheet_name ? sanitizePgText(p.sheet_name) : null,
+              JSON.stringify(sanitizePgJson(p.metadata || {})),
             ],
           );
         }

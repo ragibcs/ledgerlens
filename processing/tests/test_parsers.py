@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from app.services.magic import UnsupportedFileTypeError, detect_mime_from_bytes, sanitize_filename
-from app.services.parsers import DocumentParseError, parse_document_bytes
+from app.services.parsers import DocumentParseError, _sanitize_pg_text, parse_document_bytes
 
 
 def _make_pdf_bytes(pages_text: list[str]) -> bytes:
@@ -93,3 +93,32 @@ def test_corrupted_pdf_fails_cleanly() -> None:
     corrupted = b"%PDF-1.7\n%%corrupted garbage bytes without xref"
     with pytest.raises(DocumentParseError):
         parse_document_bytes(corrupted, filename="broken.pdf")
+
+
+def test_sanitize_pg_text_strips_nul_and_control_bytes() -> None:
+    raw = "a\ntwo-endpoint filter is\n\x00m\n2\n\x01\n\x00n\n2\n\x01 = m(m - 1)\tOK\r\n"
+    cleaned = _sanitize_pg_text(raw)
+    assert "\x00" not in cleaned
+    assert "\x01" not in cleaned
+    assert "two-endpoint filter is" in cleaned
+    assert "\tOK\r\n" in cleaned
+
+
+def test_parse_pdf_strips_nul_bytes_from_text_and_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    pdf = _make_pdf_bytes(["Regular digital PDF text long enough to bypass OCR " * 3])
+    orig_get_text = fitz.Page.get_text
+
+    def fake_get_text(self: fitz.Page, option: str = "text", *args: object, **kwargs: object):
+        if option == "text":
+            return "Invoice \x00header\x01 " + ("valid text content " * 5)
+        if option == "words":
+            return [(10.0, 20.0, 50.0, 30.0, "\x00m\x01", 0, 0, 0), (60.0, 20.0, 90.0, 30.0, "\x00", 0, 0, 1)]
+        return orig_get_text(self, option, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.Page, "get_text", fake_get_text)
+    res = parse_document_bytes(pdf, filename="latex_math.pdf")
+    assert "\x00" not in res.pages[0].text
+    assert "\x01" not in res.pages[0].text
+    words = res.pages[0].metadata.get("words", [])
+    assert len(words) == 1
+    assert words[0]["text"] == "m"

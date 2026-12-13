@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { JobsService } from '../src/modules/jobs/jobs.service';
+import { JobsService, sanitizePgJson, sanitizePgText } from '../src/modules/jobs/jobs.service';
 
 describe('LL-B02 JobsService.getQueueStats', () => {
   const makeService = () =>
@@ -44,5 +44,21 @@ describe('LL-B02 JobsService.getQueueStats', () => {
     expect(stats.status).toBe('healthy');
     expect(stats.workers).toBe(2);
     expect(stats.stalled).toBe(0);
+  });
+
+  it('sanitizes PostgreSQL-disallowed NUL and C0 control bytes in text and nested JSONB payloads', () => {
+    expect(sanitizePgText('hello\u0000world\u0001\tline\nnext')).toBe('helloworld\tline\nnext');
+    expect(sanitizePgText(null)).toBe('');
+    const sanitized = sanitizePgJson({
+      words: [{ text: '\u0000m\u0001', bbox: [1, 2, 3, 4] }],
+      note: 'pdfTeX\u0000math',
+      count: 11,
+    });
+    expect(sanitized).toEqual({
+      words: [{ text: 'm', bbox: [1, 2, 3, 4] }],
+      note: 'pdfTeXmath',
+      count: 11,
+    });
+    expect(JSON.stringify(sanitized)).not.toContain('\\u0000');
   });
 });
