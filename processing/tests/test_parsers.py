@@ -112,7 +112,10 @@ def test_parse_pdf_strips_nul_bytes_from_text_and_words(monkeypatch: pytest.Monk
         if option == "text":
             return "Invoice \x00header\x01 " + ("valid text content " * 5)
         if option == "words":
-            return [(10.0, 20.0, 50.0, 30.0, "\x00m\x01", 0, 0, 0), (60.0, 20.0, 90.0, 30.0, "\x00", 0, 0, 1)]
+            return [
+                (10.0, 20.0, 50.0, 30.0, "\x00m\x01", 0, 0, 0),
+                (60.0, 20.0, 90.0, 30.0, "\x00", 0, 0, 1),
+            ]
         return orig_get_text(self, option, *args, **kwargs)
 
     monkeypatch.setattr(fitz.Page, "get_text", fake_get_text)

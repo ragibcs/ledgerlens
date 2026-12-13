@@ -36,12 +36,22 @@ const QUEUE_NAME = 'ledgerlight-documents';
 const PAGE_QUEUE_NAME = 'ledgerlight-page-batches';
 const EVENTS_CHANNEL = 'ledgerlight:doc-events';
 
-const PG_DISALLOWED_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
-
 /** Strip NUL (0x00) and non-printable C0 control chars rejected by PostgreSQL UTF-8 TEXT/JSONB. */
 export function sanitizePgText(value: string | null | undefined): string {
   if (!value) return '';
-  return value.replace(PG_DISALLOWED_CONTROL_RE, '');
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (
+      code === 0x09 || // \t
+      code === 0x0a || // \n
+      code === 0x0d || // \r
+      (code >= 0x20 && code !== 0x7f)
+    ) {
+      out += value[i];
+    }
+  }
+  return out;
 }
 
 /** Recursively sanitize all string values inside a JSON-serializable structure before PostgreSQL JSONB writes. */
